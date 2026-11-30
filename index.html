@@ -1435,7 +1435,9 @@ $("#pDel").addEventListener("click", e => armed(e.currentTarget, "Confirmer la s
 
 /* ---------- data ---------- */
 function renderAll() {
-  renderReg(); renderSync(); renderCart();
+  /* a sync arriving while a discount is being typed must not rebuild that field: it would close the keyboard */
+  const a = document.activeElement, typingInCart = a && a.tagName === "INPUT" && $("#rLines").contains(a);
+  renderReg(); renderSync(); if (!typingInCart) renderCart();
   if (S.view === "caisse") renderCaisse();
   if (S.view === "tickets") renderTickets();
   if (S.view === "bilan") renderBilan();
