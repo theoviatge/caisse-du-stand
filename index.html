@@ -329,6 +329,17 @@ html, body { margin: 0; padding: 0; }
         <button class="btn" id="copyBilan">Copier le bilan</button>
         <button class="btn" id="dlCsv" hidden>Télécharger (CSV)</button>
       </div>
+      <div class="card" id="cliCard"><h3>Mes contacts clients</h3>
+        <p class="hint" id="cliInfo">Aucun numéro enregistré pour l'instant. Tape le téléphone du client à l'encaissement (facultatif).</p>
+        <div id="cliBox" hidden>
+          <div class="field"><label class="label" for="cliPlace">Foire</label><select id="cliPlace"></select></div>
+          <div class="field"><label class="label" for="cliMsg">Message</label><textarea id="cliMsg" rows="3" style="border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:12px;width:100%;font:inherit"></textarea></div>
+          <div class="row"><a class="btn primary" id="cliAll" role="button">Écrire à tous</a><button class="btn" id="cliCopy">Copier les numéros</button></div>
+          <p class="hint">Touche un numéro pour écrire à ce client seul. Si « Écrire à tous » n'ajoute pas tout le monde sur ton téléphone, copie les numéros et colle-les dans le destinataire.</p>
+          <div class="hdays" id="cliList"></div>
+          <button class="btn" id="dlClients">Télécharger les contacts (CSV)</button>
+        </div>
+      </div>
     </section>
 
     <section class="view" id="v-retours" hidden>
@@ -429,6 +440,7 @@ html, body { margin: 0; padding: 0; }
         <a class="btn money" id="openSumup" href="sumupmerchant://" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">Ouvrir SumUp</a>
       </div>
     </div>
+    <div class="field"><label class="label" for="cPhone">Téléphone du client (facultatif)</label><input id="cPhone" type="tel" inputmode="tel" placeholder="06 12 34 56 78" autocomplete="off"></div>
     <button class="btn primary" id="confirmPay" disabled>Valider la vente</button>
   </div>
 </div>
@@ -746,7 +758,7 @@ function renderCart() {
 }
 $("#openTicket").addEventListener("click", () => { renderCart(); openSheet("sTicket"); });
 $("#clearCart").addEventListener("click", e => armed(e.currentTarget, "Vraiment vider ?", () => { S.cart = []; saveCart(); renderCart(); renderCaisse(); closeSheets(); $("#clearCart").textContent = "Vider"; }));
-$("#toPay").addEventListener("click", () => { S.pay = null; S.paid = null; $("#given").value = ""; $("#roundInput").value = ""; $("#roundInput").hidden = true; renderPay(); openSheet("sPay"); });
+$("#toPay").addEventListener("click", () => { S.pay = null; S.paid = null; $("#given").value = ""; $("#cPhone").value = ""; $("#roundInput").value = ""; $("#roundInput").hidden = true; renderPay(); openSheet("sPay"); });
 
 /* ---------- payment ---------- */
 function noteSuggestions(total) {
@@ -828,9 +840,10 @@ $("#confirmPay").addEventListener("click", async () => {
   };
   if (total < full) { doc.subtotal = full; doc.remise = full - total; }
   if (S.pay === "especes" && !isNaN(g)) { doc.given = g; doc.change = g - total; }
+  const ph = cleanPhone($("#cPhone").value); if (ph) doc.phone = ph;
   const id = doc.day + "_" + rid();
   const cart = S.cart; S.cart = []; saveCart(); renderCart(); renderCaisse(); closeSheets();
-  toast(S.pay === "especes" && doc.change > 0 ? "Vente enregistrée · rendre " + eur(doc.change) : "Vente enregistrée · " + eur(total), 7000, smsLink(doc, "toast-undo", "Ticket par SMS"));
+  toast(S.pay === "especes" && doc.change > 0 ? "Vente enregistrée · rendre " + eur(doc.change) : "Vente enregistrée · " + eur(total), 3500);
   S.outbox.push({ id, doc }); saveOutbox(); renderSync(); flush();
 });
 
@@ -1031,9 +1044,11 @@ function smsText(t) {
   L.push("", "Merci et à bientôt !");
   return L.join("\n").replace(/[\u202f\u00a0]/g, " ");
 }
+function cleanPhone(v) { const s = String(v || "").trim().replace(/[^\d+]/g, "").replace(/(?!^)\+/g, ""); return s.replace(/\D/g, "").length >= 6 ? s : ""; }
+function phoneFmt(p) { return /^0\d{9}$/.test(p) ? p.replace(/(\d{2})(?=\d)/g, "$1 ") : p; }
 function smsHref(t) {
   const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  return "sms:" + (ios ? "&" : "?") + "body=" + encodeURIComponent(smsText(t));
+  return "sms:" + (t.phone || "") + (ios ? "&" : "?") + "body=" + encodeURIComponent(smsText(t));
 }
 function smsLink(t, cls, label) { const a = el("a", cls, label || "Envoyer par SMS"); a.href = smsHref(t); a.setAttribute("role", "button"); return a; }
 function itemsText(t) { return (t.items || []).map(i => (i.qty > 1 ? i.qty + " × " : "") + i.name).join(", "); }
@@ -1072,6 +1087,17 @@ async function renderTickets() {
       (t.items || []).forEach(i => { const r = el("div", "bar-row"); r.style.gridTemplateColumns = "1fr auto"; r.append(el("span", null, i.qty + " × " + i.name + (i.disc ? " (remise " + (i.pct ? i.pct + " %" : eur(i.disc)) + ")" : "")), el("span", "bv", eur(i.price * i.qty - (i.disc || 0)))); d.append(r); });
       if (t.remise) d.append(el("div", "hint", "Arrondi : " + eur(t.subtotal) + " ramené à " + eur(t.total)));
       if (t.pay === "especes" && t.given != null) d.append(el("div", "hint", "Reçu " + eur(t.given) + " · rendu " + eur(t.change || 0)));
+      if (t.phone) d.append(el("div", "hint", "Client : " + phoneFmt(t.phone)));
+      else if (t.status !== "annule" && !t.waiting && !S.readOnly && S.db) {
+        const f = el("div", "row"), inp = el("input"), ok = el("button", "btn", "Enregistrer");
+        inp.type = "tel"; inp.inputMode = "tel"; inp.placeholder = "Ajouter le téléphone du client"; inp.style.cssText = "flex:2;min-width:0;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--surface)";
+        ok.onclick = async () => {
+          const ph = cleanPhone(inp.value); if (!ph) { toast("Numéro de téléphone incomplet"); return; }
+          try { await tracked(S.db.collection("tickets").doc(t.id).update({ phone: ph })); toast("Numéro enregistré"); }
+          catch (e) { dbError(e, "le numéro n'a pas été enregistré"); }
+        };
+        f.append(inp, ok); d.append(f);
+      }
       if (t.status !== "annule") d.append(smsLink(t, "btn"));
       if (t.waiting) d.append(el("div", "hint", "Gardée sur ce téléphone, elle partira au retour du réseau."));
       else if (t.status !== "annule" && !S.readOnly && S.db) {
@@ -1113,7 +1139,7 @@ function bars(box, entries, max) {
 }
 function renderBilan() {
   renderVenteFilters();
-  renderHist();
+  renderHist(); renderClients();
   const s = summary();
   const venE = Object.entries(s.ven).map(([k, v]) => [k, v.ca, v.n + " t."]).sort((a, b) => b[1] - a[1]);
   $("#bVenteCard").hidden = !!vf() || venE.length < 2;
@@ -1843,6 +1869,61 @@ function renderHist() {
     return b;
   }));
 }
+/* ---------- client contacts: every phone number typed on a ticket, by fair ---------- */
+function clientList(place) {
+  const by = {};
+  for (const r of Object.values(ST.recs)) {
+    if (r.col !== "tickets" || r.deleted || !r.data || !r.data.phone || r.data.status === "annule") continue;
+    const t = r.data, pl = t.vente || "__none";
+    if (place && place !== pl) continue;
+    const c = by[t.phone] || (by[t.phone] = { phone: t.phone, first: t.at || "", last: "", lastVente: "", places: new Set(), n: 0, ca: 0 });
+    c.n++; c.ca += Number(t.total) || 0; c.places.add(pl);
+    if ((t.at || "") < c.first) c.first = t.at || "";
+    if ((t.at || "") >= c.last) { c.last = t.at || ""; c.lastVente = t.vente || ""; }
+  }
+  return Object.values(by).sort((a, b) => b.last.localeCompare(a.last));
+}
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+function groupSms(nums, body) {
+  const b = encodeURIComponent(body || "");
+  return isIOS() ? "sms://open?addresses=" + nums.join(",") + "&body=" + b : "sms:" + nums.join(",") + "?body=" + b;
+}
+function cliDefaultMsg(place) { return "Bonjour, c'est La Ferme du Lacas" + (place && place !== "__none" ? " (" + place + ")" : "") + ". Souhaitez-vous passer commande ? Répondez à ce SMS. Merci !"; }
+function renderClients() {
+  if (!ST) return;
+  const all = clientList();
+  $("#cliBox").hidden = !all.length;
+  if (!all.length) return;
+  const places = {};
+  all.forEach(c => c.places.forEach(p => places[p] = (places[p] || 0) + 1));
+  const sel = $("#cliPlace"), opts = [["", "Toutes les foires · " + all.length]].concat(Object.keys(places).sort((a, b) => a.localeCompare(b, "fr")).map(p => [p, (p === "__none" ? "Sans endroit indiqué" : p) + " · " + places[p]]));
+  if (S.cliPlace && !places[S.cliPlace]) S.cliPlace = "";
+  sel.replaceChildren(...opts.map(([v, l]) => { const o = el("option", null, l); o.value = v; return o; })); sel.value = S.cliPlace || "";
+  if (!S.cliMsgEdited) $("#cliMsg").value = cliDefaultMsg(S.cliPlace);
+  const L = clientList(S.cliPlace || null);
+  $("#cliInfo").textContent = L.length + (L.length > 1 ? " contacts" : " contact") + (S.cliPlace ? " pour cette foire." : " en tout.");
+  const nums = L.map(c => c.phone);
+  $("#cliAll").href = groupSms(nums, $("#cliMsg").value);
+  $("#cliList").replaceChildren(...L.map(c => {
+    const a = el("a", "hday"); a.style.textDecoration = "none"; a.style.color = "inherit";
+    a.href = "sms:" + c.phone + (isIOS() ? "&" : "?") + "body=" + encodeURIComponent($("#cliMsg").value);
+    const left = el("span"); left.append(el("span", null, phoneFmt(c.phone)), el("small", null, (c.lastVente || "sans endroit") + " · " + dayLabel(c.last.slice(0, 10)) + " " + c.last.slice(0, 4) + " · " + c.n + " ticket" + (c.n > 1 ? "s" : "")));
+    a.append(left, el("b", null, eur(c.ca))); return a;
+  }));
+}
+$("#cliPlace").addEventListener("change", e => { S.cliPlace = e.target.value; renderClients(); });
+$("#cliMsg").addEventListener("input", () => { S.cliMsgEdited = true; const f = document.activeElement; renderClients(); f && f.focus(); });
+$("#cliCopy").addEventListener("click", async () => {
+  const nums = clientList(S.cliPlace || null).map(c => c.phone).join(", ");
+  try { await navigator.clipboard.writeText(nums); toast("Numéros copiés"); } catch { toast("Copie impossible ici"); }
+});
+$("#dlClients").addEventListener("click", async () => {
+  const q = v => '"' + String(v ?? "").replace(/"/g, '""') + '"', d = iso => iso ? iso.slice(0, 10) : "";
+  const rows = [["telephone", "foires", "premier_achat", "dernier_achat", "nb_tickets", "total_achats"].join(";")];
+  clientList(S.cliPlace || null).forEach(c => rows.push([q(phoneFmt(c.phone)), q([...c.places].map(p => p === "__none" ? "" : p).filter(Boolean).join(", ")), d(c.first), d(c.last), c.n, (c.ca / 100).toFixed(2).replace(".", ",")].join(";")));
+  try { await S.downloads.save({ filename: "contacts-" + today() + ".csv", data: "\ufeff" + rows.join("\n") }); }
+  catch (e) { if (e && e.code !== "declined") toast("Téléchargement impossible ici"); }
+});
 $("#hPlace").addEventListener("change", e => { S.hPlace = e.target.value; renderHist(); });
 /* returns: the phone camera can scan labels too (the Bluetooth scanner still works as before) */
 $("#rtCam").addEventListener("click", () => camStart(code => handleScan(code)));
