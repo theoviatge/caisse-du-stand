@@ -256,6 +256,8 @@ table.sold td:not(:first-child) { text-align: right; font-family: var(--f-num); 
 .lotval { font: 700 2rem var(--f-num); text-align: center; letter-spacing: .04em; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 10px; width: 100%; }
 .lots { display: flex; gap: 8px; flex-wrap: wrap; }
 .lots button { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 7px 14px; font-family: var(--f-num); }
+a.toast-undo { display: inline-block; text-decoration: none; }
+a.btn { display: block; text-align: center; text-decoration: none; color: inherit; }
 .toast-undo { margin-left: 12px; border: 0; background: var(--money); color: #1b1404; border-radius: 8px; padding: 6px 10px; font-weight: 700; }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(150px + env(safe-area-inset-bottom, 0px)); z-index: 40; background: var(--ink); color: var(--bg);
   padding: 12px 18px; border-radius: 12px; max-width: calc(100% - 32px); font-weight: 700; text-align: center; box-shadow: 0 6px 24px rgb(0 0 0 / .25); }
@@ -560,7 +562,8 @@ const S = {
 let toastT;
 function toast(msg, ms = 2600, undo) {
   const t = $("#toast"); t.replaceChildren(el("span", null, msg)); t.hidden = false; clearTimeout(toastT);
-  if (undo) { const b = el("button", "toast-undo", "Annuler"); b.onclick = () => { undo(); t.hidden = true; }; t.append(b); }
+  if (undo instanceof Element) { undo.addEventListener("click", () => setTimeout(() => t.hidden = true, 300)); t.append(undo); }
+  else if (undo) { const b = el("button", "toast-undo", "Annuler"); b.onclick = () => { undo(); t.hidden = true; }; t.append(b); }
   toastT = setTimeout(() => t.hidden = true, ms);
 }
 function openSheet(id) { $$(".sheet").forEach(s => s.hidden = s.id !== id); }
@@ -827,7 +830,7 @@ $("#confirmPay").addEventListener("click", async () => {
   if (S.pay === "especes" && !isNaN(g)) { doc.given = g; doc.change = g - total; }
   const id = doc.day + "_" + rid();
   const cart = S.cart; S.cart = []; saveCart(); renderCart(); renderCaisse(); closeSheets();
-  toast(S.pay === "especes" && doc.change > 0 ? "Vente enregistrée · rendre " + eur(doc.change) : "Vente enregistrée · " + eur(total), 3500);
+  toast(S.pay === "especes" && doc.change > 0 ? "Vente enregistrée · rendre " + eur(doc.change) : "Vente enregistrée · " + eur(total), 7000, smsLink(doc, "toast-undo", "Ticket par SMS"));
   S.outbox.push({ id, doc }); saveOutbox(); renderSync(); flush();
 });
 
@@ -1014,6 +1017,25 @@ $("#phAdd").addEventListener("click", () => {
 
 /* ---------- tickets ---------- */
 function dayLabel(d) { const [y, m, dd] = d.split("-").map(Number); return new Date(y, m - 1, dd).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }); }
+/* ---------- ticket par SMS (lien sms:, l'appli SMS du téléphone s'ouvre avec le texte prêt) ---------- */
+function smsText(t) {
+  const d = new Date(t.at || Date.now());
+  const L = ["Ticket de caisse - La Ferme du Lacas", d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + " à " + hhmm(d.toISOString()) + (t.vente ? " - " + t.vente : ""), ""];
+  (t.items || []).forEach(i => {
+    L.push((i.qty > 1 ? i.qty + " x " : "") + i.name + " : " + eur(i.price * i.qty - (i.disc || 0)) + (i.disc ? " (remise " + (i.pct ? i.pct + " %" : eur(i.disc)) + ")" : ""));
+  });
+  L.push("");
+  if (t.remise) L.push("Sous-total : " + eur(t.subtotal) + " - arrondi : -" + eur(t.remise));
+  L.push("TOTAL : " + eur(t.total) + (t.pay ? " (" + (PAY[t.pay] || t.pay) + ")" : ""));
+  if (t.pay === "especes" && t.given != null) L.push("Reçu " + eur(t.given) + " - rendu " + eur(t.change || 0));
+  L.push("", "Merci et à bientôt !");
+  return L.join("\n").replace(/[\u202f\u00a0]/g, " ");
+}
+function smsHref(t) {
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  return "sms:" + (ios ? "&" : "?") + "body=" + encodeURIComponent(smsText(t));
+}
+function smsLink(t, cls, label) { const a = el("a", cls, label || "Envoyer par SMS"); a.href = smsHref(t); a.setAttribute("role", "button"); return a; }
 function itemsText(t) { return (t.items || []).map(i => (i.qty > 1 ? i.qty + " × " : "") + i.name).join(", "); }
 /* filter by sale: null = this phone's sale on first view, "" = all */
 function vf() { if (S.vFilter === null) S.vFilter = S.vente || ""; return S.vFilter; }
@@ -1050,6 +1072,7 @@ async function renderTickets() {
       (t.items || []).forEach(i => { const r = el("div", "bar-row"); r.style.gridTemplateColumns = "1fr auto"; r.append(el("span", null, i.qty + " × " + i.name + (i.disc ? " (remise " + (i.pct ? i.pct + " %" : eur(i.disc)) + ")" : "")), el("span", "bv", eur(i.price * i.qty - (i.disc || 0)))); d.append(r); });
       if (t.remise) d.append(el("div", "hint", "Arrondi : " + eur(t.subtotal) + " ramené à " + eur(t.total)));
       if (t.pay === "especes" && t.given != null) d.append(el("div", "hint", "Reçu " + eur(t.given) + " · rendu " + eur(t.change || 0)));
+      if (t.status !== "annule") d.append(smsLink(t, "btn"));
       if (t.waiting) d.append(el("div", "hint", "Gardée sur ce téléphone, elle partira au retour du réseau."));
       else if (t.status !== "annule" && !S.readOnly && S.db) {
         const b = el("button", "btn danger", "Annuler ce ticket");
