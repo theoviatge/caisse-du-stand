@@ -117,9 +117,9 @@ function rebuild_(all) {
   write_("Ventes", ["Jour", "Heure", "Vente", "Caisse", "Produit", "Qté", "Poids (kg)", "Prix (€)", "Remise ligne (€)", "Paiement", "Annulé", "Ticket"], ventes);
 
   const tickets = by.tickets.map(t => [t.day || "", t.at ? new Date(t.at) : "", t.vente || "", t.caisse || "", (t.items || []).length,
-    eur_(t.subtotal || t.total), eur_(t.remise), eur_(t.total), t.pay || "", eur_(t.given), eur_(t.change), t.status === "annule" ? "annulé" : "", t._id]);
+    eur_(t.subtotal || t.total), eur_(t.remise), eur_(t.total), t.pay || "", eur_(t.given), eur_(t.change), t.status === "annule" ? "annulé" : "", t.phone || "", t._id]);
   tickets.sort((a, b) => String(a[1]).localeCompare(String(b[1])));
-  write_("Tickets", ["Jour", "Heure", "Vente", "Caisse", "Lignes", "Sous-total (€)", "Remise (€)", "Total (€)", "Paiement", "Donné (€)", "Rendu (€)", "Annulé", "Ticket"], tickets);
+  write_("Tickets", ["Jour", "Heure", "Vente", "Caisse", "Lignes", "Sous-total (€)", "Remise (€)", "Total (€)", "Paiement", "Donné (€)", "Rendu (€)", "Annulé", "Téléphone client", "Ticket"], tickets);
 
   const retours = by.retours.sort((a, b) => String(a.at).localeCompare(String(b.at))).map(r => [r.day || "", r.at ? new Date(r.at) : "", r.client || r.vente || "",
     r.caisse || "", r.name || "", r.lot || "", r.qty || 1, kg_(r.weight), eur_(r.price), r.code || "", r._id]);
