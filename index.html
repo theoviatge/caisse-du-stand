@@ -843,7 +843,7 @@ $("#confirmPay").addEventListener("click", async () => {
   const ph = cleanPhone($("#cPhone").value); if (ph) doc.phone = ph;
   const id = doc.day + "_" + rid();
   const cart = S.cart; S.cart = []; saveCart(); renderCart(); renderCaisse(); closeSheets();
-  toast(S.pay === "especes" && doc.change > 0 ? "Vente enregistrée · rendre " + eur(doc.change) : "Vente enregistrée · " + eur(total), 7000, smsLink(doc, "toast-undo", "Ticket par SMS"));
+  toast(S.pay === "especes" && doc.change > 0 ? "Vente enregistrée · rendre " + eur(doc.change) : "Vente enregistrée · " + eur(total), 3500);
   S.outbox.push({ id, doc }); saveOutbox(); renderSync(); flush();
 });
 
