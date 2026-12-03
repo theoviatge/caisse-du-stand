@@ -542,6 +542,13 @@ html, body { margin: 0; padding: 0; }
     <p class="hint">Ces deux infos apparaissent sur les tickets de ce téléphone, pour savoir qui a vendu quoi et sur quelle foire. Tu peux les changer à tout moment en touchant le nom en haut.</p>
     <div class="field"><label class="label" for="regInput">Nom de la caisse</label><input id="regInput" maxlength="24" placeholder="Théo, Caisse 2…" autocomplete="off"></div>
     <div class="field"><label class="label" for="venteInput">Vente du jour</label><input id="venteInput" maxlength="40" placeholder="Foire de Lavaur, Marché de Rabastens…" list="venteList" autocomplete="off"><datalist id="venteList"></datalist></div>
+    <div class="field"><span class="label">Tickets sur ce téléphone</span>
+      <div class="paym" id="nbTk" role="group" aria-label="Nombre de tickets" style="grid-template-columns:1fr 1fr">
+        <button type="button" data-nb="1" aria-pressed="false">1 ticket</button>
+        <button type="button" data-nb="2" aria-pressed="false">2 tickets</button>
+      </div>
+      <span class="hint">2 tickets : deux vendeurs sur le même téléphone. 1 ticket : chacun sa tablette.</span>
+    </div>
     <button class="btn primary" id="regSave">C'est parti</button>
   </div>
 </div>
@@ -604,10 +611,13 @@ function renderReg() { $("#regName").textContent = (S.reg || "Sans nom") + (S.ve
 function knownVentes() { return [...new Set([...allTickets().map(t => t.vente).filter(Boolean), ...S.venteHist])].sort((a, b) => a.localeCompare(b, "fr")); }
 function openRegSheet() {
   $("#regInput").value = S.reg; $("#venteInput").value = S.vente;
+  S.nbPick = S.two ? 2 : 1; renderNb();
   $("#venteList").replaceChildren(...knownVentes().map(v => { const o = el("option"); o.value = v; return o; }));
   openSheet("sName"); (S.reg ? $("#venteInput") : $("#regInput")).focus();
 }
 $("#regBtn").addEventListener("click", openRegSheet);
+function renderNb() { $$("#nbTk button").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.nb === S.nbPick))); }
+$$("#nbTk button").forEach(b => b.addEventListener("click", () => { S.nbPick = +b.dataset.nb; renderNb(); }));
 $("#regSave").addEventListener("click", () => {
   const v = $("#regInput").value.trim(); if (!v) { $("#regInput").focus(); return; }
   S.reg = v; ls.set("caisse.nom", v);
@@ -615,7 +625,10 @@ $("#regSave").addEventListener("click", () => {
   if (S.vente && !S.venteHist.includes(S.vente)) { S.venteHist = [S.vente, ...S.venteHist].slice(0, 20); ls.set("caisse.ventes", S.venteHist); }
   if (S.vFilter !== null && S.vente) S.vFilter = S.vente;
   S.venteDay = today(); savePrefs();
-  renderAll(); $("#sName").hidden = true;
+  if (S.nbPick) { S.two = S.nbPick === 2; ls.set("caisse.twoTickets", S.two); }
+  /* back to one ticket: if the ticket on screen is empty, show the other one (it may still hold a sale) */
+  if (!S.two && !S.cart.length) { const o = 1 - S.slot; if ((S.carts[o] || []).length) switchSlot(o); }
+  renderCart(); renderAll(); $("#sName").hidden = true;
 });
 $("#regInput").addEventListener("keydown", e => { if (e.key === "Enter") $("#venteInput").focus(); });
 $("#venteInput").addEventListener("keydown", e => { if (e.key === "Enter") $("#regSave").click(); });
@@ -721,6 +734,7 @@ if (!Array.isArray(S.carts) || S.carts.length !== 2) S.carts = [S.cart, []];
 S.slot = ls.get("caisse.slot", 0) === 1 ? 1 : 0;
 S.slotNames = ls.get("caisse.slotNames", null);
 if (!Array.isArray(S.slotNames) || S.slotNames.length !== 2) S.slotNames = ["Ticket 1", "Ticket 2"];
+S.two = ls.get("caisse.twoTickets", true) !== false;
 S.cart = S.carts[S.slot] || [];
 function slotName(i) { return S.slotNames[i ?? S.slot] || "Ticket " + ((i ?? S.slot) + 1); }
 function saveCart() { S.carts[S.slot] = S.cart; ls.set("caisse.cart", S.cart); ls.set("caisse.carts", S.carts); ls.set("caisse.slot", S.slot); }
@@ -735,8 +749,10 @@ function renameSlot(i) {
   if (v == null) return;
   S.slotNames[i] = v.trim().slice(0, 20) || "Ticket " + (i + 1); ls.set("caisse.slotNames", S.slotNames); renderSlots(); renderCart();
 }
+function twoOn() { return S.two || !!(S.carts[1 - S.slot] || []).length; } /* never hide a ticket that still has items */
 function renderSlots() {
   const box = $("#slots"); if (!box) return; box.replaceChildren();
+  box.hidden = !twoOn(); if (box.hidden) return;
   [0, 1].forEach(i => {
     const c = i === S.slot ? S.cart : S.carts[i] || [], n = c.reduce((s, l) => s + l.qty, 0), t = c.reduce((s, l) => s + lineNet(l), 0);
     const b = el("button"); b.type = "button"; b.setAttribute("aria-pressed", String(i === S.slot)); if (n) b.classList.add("busy");
@@ -965,6 +981,7 @@ function addScanned(p, code) {
 }
 /* after a scan: say which ticket got the item, with a button to send it to the other ticket instead */
 function scanToast(what, line) {
+  if (!twoOn()) { toast(what + " · total " + eur(cartTotal())); return; }
   const from = S.slot, to = 1 - from;
   const b = el("button", "toast-undo", "→ " + slotName(to));
   b.onclick = () => moveToSlot(line, from, to);
