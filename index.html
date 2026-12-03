@@ -549,6 +549,10 @@ html, body { margin: 0; padding: 0; }
       </div>
       <span class="hint">2 tickets : deux vendeurs sur le même téléphone. 1 ticket : chacun sa tablette.</span>
     </div>
+    <div class="row" id="nbNames" hidden>
+      <div class="field" style="flex:1;min-width:0"><label class="label" for="slotName0">Nom du 1er ticket</label><input id="slotName0" maxlength="20" placeholder="Théo" autocomplete="off"></div>
+      <div class="field" style="flex:1;min-width:0"><label class="label" for="slotName1">Nom du 2e ticket</label><input id="slotName1" maxlength="20" placeholder="Marjorie" autocomplete="off"></div>
+    </div>
     <button class="btn primary" id="regSave">C'est parti</button>
   </div>
 </div>
@@ -612,11 +616,12 @@ function knownVentes() { return [...new Set([...allTickets().map(t => t.vente).f
 function openRegSheet() {
   $("#regInput").value = S.reg; $("#venteInput").value = S.vente;
   S.nbPick = S.two ? 2 : 1; renderNb();
+  [0, 1].forEach(i => { const n = slotName(i); $("#slotName" + i).value = /^Ticket \d$/.test(n) ? "" : n; });
   $("#venteList").replaceChildren(...knownVentes().map(v => { const o = el("option"); o.value = v; return o; }));
   openSheet("sName"); (S.reg ? $("#venteInput") : $("#regInput")).focus();
 }
 $("#regBtn").addEventListener("click", openRegSheet);
-function renderNb() { $$("#nbTk button").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.nb === S.nbPick))); }
+function renderNb() { $$("#nbTk button").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.nb === S.nbPick))); $("#nbNames").hidden = S.nbPick !== 2; }
 $$("#nbTk button").forEach(b => b.addEventListener("click", () => { S.nbPick = +b.dataset.nb; renderNb(); }));
 $("#regSave").addEventListener("click", () => {
   const v = $("#regInput").value.trim(); if (!v) { $("#regInput").focus(); return; }
@@ -626,6 +631,7 @@ $("#regSave").addEventListener("click", () => {
   if (S.vFilter !== null && S.vente) S.vFilter = S.vente;
   S.venteDay = today(); savePrefs();
   if (S.nbPick) { S.two = S.nbPick === 2; ls.set("caisse.twoTickets", S.two); }
+  if (S.two) { [0, 1].forEach(i => { S.slotNames[i] = $("#slotName" + i).value.trim().slice(0, 20) || "Ticket " + (i + 1); }); ls.set("caisse.slotNames", S.slotNames); }
   /* back to one ticket: if the ticket on screen is empty, show the other one (it may still hold a sale) */
   if (!S.two && !S.cart.length) { const o = 1 - S.slot; if ((S.carts[o] || []).length) switchSlot(o); }
   renderCart(); renderAll(); $("#sName").hidden = true;
