@@ -954,13 +954,32 @@ function handleScan(code) {
 }
 function addScanned(p, code) {
   const weighed = /^2\d{12}$/.test(code);
-  if (!weighed) { addToCart(p, 1); toast(p.name + " · " + eur(p.price) + " · total " + eur(cartTotal())); return; }
+  if (!weighed) { addToCart(p, 1); const l = S.cart.find(x => x.pid === p.id && x.price === p.price); scanToast(p.name + " · " + eur(p.price), l); return; }
   const price = parseInt(code.slice(7, 12), 10);
   const weight = p.unit === "kg" && p.price ? Math.round(price * 1000 / p.price) : null;
-  S.cart.push({ key: rid(), pid: p.id, base: p.name, name: weight ? p.name + " · " + kgFmt(weight) : p.name, price, qty: 1, weight: weight || undefined });
+  const line = { key: rid(), pid: p.id, base: p.name, name: weight ? p.name + " · " + kgFmt(weight) : p.name, price, qty: 1, weight: weight || undefined };
+  S.cart.push(line);
   saveCart(); renderCart(); renderCaisse();
   if (navigator.vibrate) try { navigator.vibrate(30); } catch {}
-  toast(p.name + " · " + eur(price) + " · total " + eur(cartTotal()));
+  scanToast(p.name + " · " + eur(price), line);
+}
+/* after a scan: say which ticket got the item, with a button to send it to the other ticket instead */
+function scanToast(what, line) {
+  const from = S.slot, to = 1 - from;
+  const b = el("button", "toast-undo", "→ " + slotName(to));
+  b.onclick = () => moveToSlot(line, from, to);
+  toast(slotName(from) + " · " + what + " · total " + eur(cartTotal()), 5000, b);
+}
+function moveToSlot(line, from, to) {
+  if (S.slot !== from) return;
+  const i = S.cart.indexOf(line); if (i < 0) return;
+  let one = line;
+  if (line.qty > 1) { line.qty--; one = Object.assign({}, line, { key: rid(), qty: 1 }); } else S.cart.splice(i, 1);
+  const dest = S.carts[to] || (S.carts[to] = []);
+  const same = !one.weight && !one.pct && !one.off && dest.find(x => x.pid && x.pid === one.pid && x.price === one.price && !x.weight && !x.pct && !x.off);
+  if (same) same.qty++; else dest.push(one);
+  saveCart(); renderCart(); renderCaisse();
+  setTimeout(() => toast("Mis dans " + slotName(to) + " · total " + eur(dest.reduce((t, l) => t + lineNet(l), 0)), 2600), 350);
 }
 let scanPending = null;
 function openScanPick(code, key) {
@@ -1016,8 +1035,9 @@ $("#wAdd").addEventListener("click", () => {
   const g = parseInt(S.w || "0", 10); if (!S.wp || g <= 0) return;
   const price = weightPrice();
   if (S.wMode === "retour") { const p = S.wp; S.wq = []; closeSheets(); withLot(p, lot => addReturn(p, lot, { price, weight: g })); return; }
-  S.cart.push({ key: rid(), pid: S.wp.id, base: S.wp.name, name: S.wp.name + " · " + kgFmt(g), price, qty: 1, weight: g });
-  saveCart(); renderCart(); renderCaisse(); toast("Ajouté : " + eur(price) + " · total " + eur(cartTotal()));
+  const line = { key: rid(), pid: S.wp.id, base: S.wp.name, name: S.wp.name + " · " + kgFmt(g), price, qty: 1, weight: g };
+  S.cart.push(line);
+  saveCart(); renderCart(); renderCaisse(); scanToast(S.wp.name + " · " + eur(price), line);
   nextWeight();
 });
 
