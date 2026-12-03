@@ -114,6 +114,14 @@ main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-blo
 .cartbar button:disabled { background: var(--line); color: var(--muted); }
 .cartbar .cnt { font-size: .95rem; flex: 1; text-align: left; }
 .cartbar .tot { font: 600 1.3rem/1 var(--f-num); }
+/* two tickets open at once (two sellers, one phone) */
+.slots { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
+.cartbar .slots button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 7px 12px; border-radius: 10px; background: var(--surface); color: var(--ink); border: 2px solid var(--line); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.cartbar .slots button b { font-size: .95rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cartbar .slots button span { font: .8rem var(--f-num); color: var(--muted); }
+.cartbar .slots button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+.cartbar .slots button[aria-pressed="true"] span { color: var(--ink); }
+.cartbar .slots button.busy:not([aria-pressed="true"]) { border-color: var(--money); }
 
 /* Tabs */
 nav.tabs { flex: none; display: grid; grid-template-columns: repeat(5, 1fr); background: var(--surface); border-top: 1px solid var(--line); padding-block: 4px; }
@@ -259,7 +267,7 @@ table.sold td:not(:first-child) { text-align: right; font-family: var(--f-num); 
 a.toast-undo { display: inline-block; text-decoration: none; }
 a.btn { display: block; text-align: center; text-decoration: none; color: inherit; }
 .toast-undo { margin-left: 12px; border: 0; background: var(--money); color: #1b1404; border-radius: 8px; padding: 6px 10px; font-weight: 700; }
-.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(150px + env(safe-area-inset-bottom, 0px)); z-index: 40; background: var(--ink); color: var(--bg);
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(210px + env(safe-area-inset-bottom, 0px)); z-index: 40; background: var(--ink); color: var(--bg);
   padding: 12px 18px; border-radius: 12px; max-width: calc(100% - 32px); font-weight: 700; text-align: center; box-shadow: 0 6px 24px rgb(0 0 0 / .25); }
 .syncbtn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 6px 10px; font-size: .8rem; max-width: 34%; }
 .syncbtn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -389,6 +397,7 @@ html, body { margin: 0; padding: 0; }
   </main>
 
   <div class="cartbar g" id="cartbar">
+    <div class="slots" id="slots" role="group" aria-label="Tickets en cours"></div>
     <button id="openTicket" disabled><span class="cnt" id="cartCnt">Ticket vide</span><span class="tot" id="cartTot">0,00 €</span></button>
   </div>
 
@@ -404,7 +413,7 @@ html, body { margin: 0; padding: 0; }
 
 <div class="sheet" id="sTicket" hidden>
   <div class="panel">
-    <div class="sheet-head"><h2>Ticket en cours</h2><button class="x" data-close aria-label="Fermer">×</button></div>
+    <div class="sheet-head"><h2 id="rTitle">Ticket en cours</h2><button class="x" data-close aria-label="Fermer">×</button></div>
     <div class="receipt">
       <div class="rh"><span id="rReg"></span><span id="rWhen"></span></div>
       <div id="rLines"></div>
@@ -419,7 +428,7 @@ html, body { margin: 0; padding: 0; }
 
 <div class="sheet" id="sPay" hidden>
   <div class="panel">
-    <div class="sheet-head"><h2>Encaissement</h2><button class="x" data-close aria-label="Fermer">×</button></div>
+    <div class="sheet-head"><h2 id="payTitle">Encaissement</h2><button class="x" data-close aria-label="Fermer">×</button></div>
     <div class="bigtotal" id="payTot">0,00 €</div>
     <div class="weighed" id="payDisc" hidden></div>
     <div class="field"><span class="label">Arrondir à la baisse</span><div class="notes" id="rounds"></div><input id="roundInput" class="big" inputmode="decimal" placeholder="Montant à encaisser" autocomplete="off" hidden></div>
@@ -706,7 +715,40 @@ $$("[data-vkb]").forEach(b => b.addEventListener("click", () => {
 }));
 
 /* ---------- cart ---------- */
-function saveCart() { ls.set("caisse.cart", S.cart); }
+/* two tickets can be open at once: S.cart is always the ticket on screen, S.carts holds both */
+S.carts = ls.get("caisse.carts", null);
+if (!Array.isArray(S.carts) || S.carts.length !== 2) S.carts = [S.cart, []];
+S.slot = ls.get("caisse.slot", 0) === 1 ? 1 : 0;
+S.slotNames = ls.get("caisse.slotNames", null);
+if (!Array.isArray(S.slotNames) || S.slotNames.length !== 2) S.slotNames = ["Ticket 1", "Ticket 2"];
+S.cart = S.carts[S.slot] || [];
+function slotName(i) { return S.slotNames[i ?? S.slot] || "Ticket " + ((i ?? S.slot) + 1); }
+function saveCart() { S.carts[S.slot] = S.cart; ls.set("caisse.cart", S.cart); ls.set("caisse.carts", S.carts); ls.set("caisse.slot", S.slot); }
+function switchSlot(i) {
+  if (i === S.slot) return;
+  S.carts[S.slot] = S.cart; S.slot = i; S.cart = S.carts[i] || []; S.discOpen = null;
+  saveCart(); renderCart(); renderCaisse();
+  toast(slotName() + (S.cart.length ? " · " + eur(cartTotal()) : " · vide"), 1500);
+}
+function renameSlot(i) {
+  const v = prompt("Nom de ce ticket (ex. le prénom du vendeur)", slotName(i));
+  if (v == null) return;
+  S.slotNames[i] = v.trim().slice(0, 20) || "Ticket " + (i + 1); ls.set("caisse.slotNames", S.slotNames); renderSlots(); renderCart();
+}
+function renderSlots() {
+  const box = $("#slots"); if (!box) return; box.replaceChildren();
+  [0, 1].forEach(i => {
+    const c = i === S.slot ? S.cart : S.carts[i] || [], n = c.reduce((s, l) => s + l.qty, 0), t = c.reduce((s, l) => s + lineNet(l), 0);
+    const b = el("button"); b.type = "button"; b.setAttribute("aria-pressed", String(i === S.slot)); if (n) b.classList.add("busy");
+    b.append(el("b", null, slotName(i)), el("span", null, n ? n + " art. · " + eur(t) : "vide"));
+    let lp = 0, long = false;
+    b.addEventListener("pointerdown", () => { long = false; clearTimeout(lp); lp = setTimeout(() => { long = true; renameSlot(i); }, 650); });
+    ["pointerup", "pointerleave", "pointercancel"].forEach(ev => b.addEventListener(ev, () => clearTimeout(lp)));
+    b.addEventListener("contextmenu", e => e.preventDefault());
+    b.addEventListener("click", () => { if (long) { long = false; return; } switchSlot(i); });
+    box.append(b);
+  });
+}
 /* per-line discount: l.pct (percent) or l.off (euros, in cents) */
 function lineGross(l) { return l.price * l.qty; }
 function lineDisc(l) { const g = lineGross(l); return Math.max(0, Math.min(g, l.pct ? Math.round(g * l.pct / 100) : (l.off || 0))); }
@@ -719,11 +761,12 @@ function addToCart(p, qty) {
   saveCart(); renderCart(); renderCaisse();
 }
 function renderCart() {
+  renderSlots();
   const n = cartCount();
   $("#cartCnt").textContent = n ? n + (n > 1 ? " articles · voir le ticket" : " article · voir le ticket") : "Ticket vide";
   $("#cartTot").textContent = eur(cartTotal());
   $("#openTicket").disabled = !n;
-  $("#rReg").textContent = S.reg || "Caisse";
+  $("#rReg").textContent = (S.reg || "Caisse") + " · " + slotName();
   $("#rWhen").textContent = new Date().toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" }) + " " + hhmm(new Date().toISOString());
   const box = $("#rLines"); box.replaceChildren();
   S.cart.forEach(l => {
@@ -755,10 +798,11 @@ function renderCart() {
     box.append(r);
   });
   $("#rTot").textContent = eur(cartTotal());
+  $("#rTitle").textContent = slotName();
 }
 $("#openTicket").addEventListener("click", () => { renderCart(); openSheet("sTicket"); });
 $("#clearCart").addEventListener("click", e => armed(e.currentTarget, "Vraiment vider ?", () => { S.cart = []; saveCart(); renderCart(); renderCaisse(); closeSheets(); $("#clearCart").textContent = "Vider"; }));
-$("#toPay").addEventListener("click", () => { S.pay = null; S.paid = null; $("#given").value = ""; $("#cPhone").value = ""; $("#roundInput").value = ""; $("#roundInput").hidden = true; renderPay(); openSheet("sPay"); });
+$("#toPay").addEventListener("click", () => { $("#payTitle").textContent = "Encaissement · " + slotName(); S.pay = null; S.paid = null; $("#given").value = ""; $("#cPhone").value = ""; $("#roundInput").value = ""; $("#roundInput").hidden = true; renderPay(); openSheet("sPay"); });
 
 /* ---------- payment ---------- */
 function noteSuggestions(total) {
@@ -841,9 +885,11 @@ $("#confirmPay").addEventListener("click", async () => {
   if (total < full) { doc.subtotal = full; doc.remise = full - total; }
   if (S.pay === "especes" && !isNaN(g)) { doc.given = g; doc.change = g - total; }
   const ph = cleanPhone($("#cPhone").value); if (ph) doc.phone = ph;
+  if (!/^Ticket \d$/.test(slotName())) doc.vendeur = slotName();
   const id = doc.day + "_" + rid();
   const cart = S.cart; S.cart = []; saveCart(); renderCart(); renderCaisse(); closeSheets();
-  toast(S.pay === "especes" && doc.change > 0 ? "Vente enregistrée · rendre " + eur(doc.change) : "Vente enregistrée · " + eur(total), 3500);
+  const other = S.carts[1 - S.slot] || [];
+  toast((S.pay === "especes" && doc.change > 0 ? "Vente enregistrée · rendre " + eur(doc.change) : "Vente enregistrée · " + eur(total)) + (other.length ? " · " + slotName(1 - S.slot) + " toujours en cours" : ""), 3500);
   S.outbox.push({ id, doc }); saveOutbox(); renderSync(); flush();
 });
 
@@ -1087,6 +1133,7 @@ async function renderTickets() {
       (t.items || []).forEach(i => { const r = el("div", "bar-row"); r.style.gridTemplateColumns = "1fr auto"; r.append(el("span", null, i.qty + " × " + i.name + (i.disc ? " (remise " + (i.pct ? i.pct + " %" : eur(i.disc)) + ")" : "")), el("span", "bv", eur(i.price * i.qty - (i.disc || 0)))); d.append(r); });
       if (t.remise) d.append(el("div", "hint", "Arrondi : " + eur(t.subtotal) + " ramené à " + eur(t.total)));
       if (t.pay === "especes" && t.given != null) d.append(el("div", "hint", "Reçu " + eur(t.given) + " · rendu " + eur(t.change || 0)));
+      if (t.vendeur) d.append(el("div", "hint", "Vendu par : " + t.vendeur));
       if (t.phone) d.append(el("div", "hint", "Client : " + phoneFmt(t.phone)));
       else if (t.status !== "annule" && !t.waiting && !S.readOnly && S.db) {
         const f = el("div", "row"), inp = el("input"), ok = el("button", "btn", "Enregistrer");
@@ -1794,7 +1841,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 let updReady = false;
 function reloadIfIdle() {
   if (!updReady) return;
-  const busy = (S.cart && S.cart.length) || [...document.querySelectorAll(".sheet")].some(x => !x.hidden) || S.view === "retours";
+  const busy = (S.cart && S.cart.length) || (S.carts || []).some(c => c && c.length) || [...document.querySelectorAll(".sheet")].some(x => !x.hidden) || S.view === "retours";
   if (busy) return;
   updReady = false; persist(); setTimeout(() => location.reload(), 50);
 }
