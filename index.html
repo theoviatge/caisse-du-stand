@@ -542,6 +542,17 @@ html, body { margin: 0; padding: 0; }
     <p class="hint">Ces deux infos apparaissent sur les tickets de ce téléphone, pour savoir qui a vendu quoi et sur quelle foire. Tu peux les changer à tout moment en touchant le nom en haut.</p>
     <div class="field"><label class="label" for="regInput">Nom de la caisse</label><input id="regInput" maxlength="24" placeholder="Théo, Caisse 2…" autocomplete="off"></div>
     <div class="field"><label class="label" for="venteInput">Vente du jour</label><input id="venteInput" maxlength="40" placeholder="Foire de Lavaur, Marché de Rabastens…" list="venteList" autocomplete="off"><datalist id="venteList"></datalist></div>
+    <div class="field"><span class="label">Tickets sur ce téléphone</span>
+      <div class="paym" id="nbTk" role="group" aria-label="Nombre de tickets" style="grid-template-columns:1fr 1fr">
+        <button type="button" data-nb="1" aria-pressed="false">1 ticket</button>
+        <button type="button" data-nb="2" aria-pressed="false">2 tickets</button>
+      </div>
+      <span class="hint">2 tickets : deux vendeurs sur le même téléphone. 1 ticket : chacun sa tablette.</span>
+    </div>
+    <div class="row" id="nbNames" hidden>
+      <div class="field" style="flex:1;min-width:0"><label class="label" for="slotName0">Nom du 1er ticket</label><input id="slotName0" maxlength="20" placeholder="Théo" autocomplete="off"></div>
+      <div class="field" style="flex:1;min-width:0"><label class="label" for="slotName1">Nom du 2e ticket</label><input id="slotName1" maxlength="20" placeholder="Marjorie" autocomplete="off"></div>
+    </div>
     <button class="btn primary" id="regSave">C'est parti</button>
   </div>
 </div>
@@ -604,10 +615,14 @@ function renderReg() { $("#regName").textContent = (S.reg || "Sans nom") + (S.ve
 function knownVentes() { return [...new Set([...allTickets().map(t => t.vente).filter(Boolean), ...S.venteHist])].sort((a, b) => a.localeCompare(b, "fr")); }
 function openRegSheet() {
   $("#regInput").value = S.reg; $("#venteInput").value = S.vente;
+  S.nbPick = S.two ? 2 : 1; renderNb();
+  [0, 1].forEach(i => { const n = slotName(i); $("#slotName" + i).value = /^Ticket \d$/.test(n) ? "" : n; });
   $("#venteList").replaceChildren(...knownVentes().map(v => { const o = el("option"); o.value = v; return o; }));
   openSheet("sName"); (S.reg ? $("#venteInput") : $("#regInput")).focus();
 }
 $("#regBtn").addEventListener("click", openRegSheet);
+function renderNb() { $$("#nbTk button").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.nb === S.nbPick))); $("#nbNames").hidden = S.nbPick !== 2; }
+$$("#nbTk button").forEach(b => b.addEventListener("click", () => { S.nbPick = +b.dataset.nb; renderNb(); }));
 $("#regSave").addEventListener("click", () => {
   const v = $("#regInput").value.trim(); if (!v) { $("#regInput").focus(); return; }
   S.reg = v; ls.set("caisse.nom", v);
@@ -615,7 +630,11 @@ $("#regSave").addEventListener("click", () => {
   if (S.vente && !S.venteHist.includes(S.vente)) { S.venteHist = [S.vente, ...S.venteHist].slice(0, 20); ls.set("caisse.ventes", S.venteHist); }
   if (S.vFilter !== null && S.vente) S.vFilter = S.vente;
   S.venteDay = today(); savePrefs();
-  renderAll(); $("#sName").hidden = true;
+  if (S.nbPick) { S.two = S.nbPick === 2; ls.set("caisse.twoTickets", S.two); }
+  if (S.two) { [0, 1].forEach(i => { S.slotNames[i] = $("#slotName" + i).value.trim().slice(0, 20) || "Ticket " + (i + 1); }); ls.set("caisse.slotNames", S.slotNames); }
+  /* back to one ticket: if the ticket on screen is empty, show the other one (it may still hold a sale) */
+  if (!S.two && !S.cart.length) { const o = 1 - S.slot; if ((S.carts[o] || []).length) switchSlot(o); }
+  renderCart(); renderAll(); $("#sName").hidden = true;
 });
 $("#regInput").addEventListener("keydown", e => { if (e.key === "Enter") $("#venteInput").focus(); });
 $("#venteInput").addEventListener("keydown", e => { if (e.key === "Enter") $("#regSave").click(); });
@@ -721,6 +740,7 @@ if (!Array.isArray(S.carts) || S.carts.length !== 2) S.carts = [S.cart, []];
 S.slot = ls.get("caisse.slot", 0) === 1 ? 1 : 0;
 S.slotNames = ls.get("caisse.slotNames", null);
 if (!Array.isArray(S.slotNames) || S.slotNames.length !== 2) S.slotNames = ["Ticket 1", "Ticket 2"];
+S.two = ls.get("caisse.twoTickets", true) !== false;
 S.cart = S.carts[S.slot] || [];
 function slotName(i) { return S.slotNames[i ?? S.slot] || "Ticket " + ((i ?? S.slot) + 1); }
 function saveCart() { S.carts[S.slot] = S.cart; ls.set("caisse.cart", S.cart); ls.set("caisse.carts", S.carts); ls.set("caisse.slot", S.slot); }
@@ -735,8 +755,10 @@ function renameSlot(i) {
   if (v == null) return;
   S.slotNames[i] = v.trim().slice(0, 20) || "Ticket " + (i + 1); ls.set("caisse.slotNames", S.slotNames); renderSlots(); renderCart();
 }
+function twoOn() { return S.two || !!(S.carts[1 - S.slot] || []).length; } /* never hide a ticket that still has items */
 function renderSlots() {
   const box = $("#slots"); if (!box) return; box.replaceChildren();
+  box.hidden = !twoOn(); if (box.hidden) return;
   [0, 1].forEach(i => {
     const c = i === S.slot ? S.cart : S.carts[i] || [], n = c.reduce((s, l) => s + l.qty, 0), t = c.reduce((s, l) => s + lineNet(l), 0);
     const b = el("button"); b.type = "button"; b.setAttribute("aria-pressed", String(i === S.slot)); if (n) b.classList.add("busy");
@@ -954,13 +976,33 @@ function handleScan(code) {
 }
 function addScanned(p, code) {
   const weighed = /^2\d{12}$/.test(code);
-  if (!weighed) { addToCart(p, 1); toast(p.name + " · " + eur(p.price) + " · total " + eur(cartTotal())); return; }
+  if (!weighed) { addToCart(p, 1); const l = S.cart.find(x => x.pid === p.id && x.price === p.price); scanToast(p.name + " · " + eur(p.price), l); return; }
   const price = parseInt(code.slice(7, 12), 10);
   const weight = p.unit === "kg" && p.price ? Math.round(price * 1000 / p.price) : null;
-  S.cart.push({ key: rid(), pid: p.id, base: p.name, name: weight ? p.name + " · " + kgFmt(weight) : p.name, price, qty: 1, weight: weight || undefined });
+  const line = { key: rid(), pid: p.id, base: p.name, name: weight ? p.name + " · " + kgFmt(weight) : p.name, price, qty: 1, weight: weight || undefined };
+  S.cart.push(line);
   saveCart(); renderCart(); renderCaisse();
   if (navigator.vibrate) try { navigator.vibrate(30); } catch {}
-  toast(p.name + " · " + eur(price) + " · total " + eur(cartTotal()));
+  scanToast(p.name + " · " + eur(price), line);
+}
+/* after a scan: say which ticket got the item, with a button to send it to the other ticket instead */
+function scanToast(what, line) {
+  if (!twoOn()) { toast(what + " · total " + eur(cartTotal())); return; }
+  const from = S.slot, to = 1 - from;
+  const b = el("button", "toast-undo", "→ " + slotName(to));
+  b.onclick = () => moveToSlot(line, from, to);
+  toast(slotName(from) + " · " + what + " · total " + eur(cartTotal()), 5000, b);
+}
+function moveToSlot(line, from, to) {
+  if (S.slot !== from) return;
+  const i = S.cart.indexOf(line); if (i < 0) return;
+  let one = line;
+  if (line.qty > 1) { line.qty--; one = Object.assign({}, line, { key: rid(), qty: 1 }); } else S.cart.splice(i, 1);
+  const dest = S.carts[to] || (S.carts[to] = []);
+  const same = !one.weight && !one.pct && !one.off && dest.find(x => x.pid && x.pid === one.pid && x.price === one.price && !x.weight && !x.pct && !x.off);
+  if (same) same.qty++; else dest.push(one);
+  saveCart(); renderCart(); renderCaisse();
+  setTimeout(() => toast("Mis dans " + slotName(to) + " · total " + eur(dest.reduce((t, l) => t + lineNet(l), 0)), 2600), 350);
 }
 let scanPending = null;
 function openScanPick(code, key) {
@@ -1016,8 +1058,9 @@ $("#wAdd").addEventListener("click", () => {
   const g = parseInt(S.w || "0", 10); if (!S.wp || g <= 0) return;
   const price = weightPrice();
   if (S.wMode === "retour") { const p = S.wp; S.wq = []; closeSheets(); withLot(p, lot => addReturn(p, lot, { price, weight: g })); return; }
-  S.cart.push({ key: rid(), pid: S.wp.id, base: S.wp.name, name: S.wp.name + " · " + kgFmt(g), price, qty: 1, weight: g });
-  saveCart(); renderCart(); renderCaisse(); toast("Ajouté : " + eur(price) + " · total " + eur(cartTotal()));
+  const line = { key: rid(), pid: S.wp.id, base: S.wp.name, name: S.wp.name + " · " + kgFmt(g), price, qty: 1, weight: g };
+  S.cart.push(line);
+  saveCart(); renderCart(); renderCaisse(); scanToast(S.wp.name + " · " + eur(price), line);
   nextWeight();
 });
 
