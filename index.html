@@ -67,6 +67,13 @@ header.top { flex: none; background: var(--bg); }
 .top-row h1 { font: 800 1.3rem/1 var(--f-display); margin: 0; letter-spacing: -0.01em; flex: 1; min-width: 0; text-wrap: balance; }
 .chip-reg { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 6px 12px; font-size: .9rem; max-width: 40%; }
 .chip-reg span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip-reg .tarif { flex: none; border-radius: 999px; padding: 1px 8px; font-size: .72rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #fff; }
+.tarif.marche { background: #1f7a4d; } .tarif.foire { background: #b4452a; }
+#tarifPick button { padding: 16px 4px; font-size: 1.05rem; }
+#tarifPick button[data-t="marche"][aria-pressed="true"] { border-color: #1f7a4d; background: #1f7a4d; color: #fff; }
+#tarifPick button[data-t="foire"][aria-pressed="true"] { border-color: #b4452a; background: #b4452a; color: #fff; }
+#tarifPick.need button { border-color: #c0392b; }
+.prow .tg { margin-left: 6px; vertical-align: 1px; border-radius: 999px; padding: 0 6px; font-size: .68rem; font-weight: 800; color: #fff; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); flex: none; }
 .dot.pending { background: var(--money); animation: pulse 1s infinite alternate; }
 .dot.off { background: var(--danger); }
@@ -314,7 +321,7 @@ nav.tabs { padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
     <div class="top-row g">
       <h1>Caisse du stand</h1>
       <button class="syncbtn" id="syncBtn" aria-label="Réglages de synchronisation"><i class="dot" id="syncDot"></i><span id="syncLbl">…</span></button>
-      <button class="chip-reg" id="regBtn" aria-label="Changer le nom de cette caisse"><span id="regName">Caisse</span></button>
+      <button class="chip-reg" id="regBtn" aria-label="Changer le nom de cette caisse"><b class="tarif" id="tarifTag" hidden></b><span id="regName">Caisse</span></button>
     </div>
   </header>
 
@@ -410,6 +417,7 @@ nav.tabs { padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
           </div>
         <div class="field"><label class="label" for="pCat">Catégorie</label><input id="pCat" maxlength="30" placeholder="Canards gras" list="catList" autocomplete="off"><datalist id="catList"></datalist></div>
         <div class="field"><label class="label" for="pEan">Code-barres relié (les 7 premiers chiffres de l'étiquette)</label><input id="pEan" maxlength="20" inputmode="numeric" placeholder="aucun" autocomplete="off"></div>
+        <div class="field"><label class="label" for="pTarif">Tarif</label><select id="pTarif"><option value="">Marché et foire</option><option value="marche">Marché seulement</option><option value="foire">Foire seulement</option></select></div>
         <label class="topchk"><input type="checkbox" id="pTop"> Toujours en haut de la caisse (produit sans étiquette)</label>
         <div class="field"><label class="label" for="pLook">À quoi il ressemble (pour la photo)</label><input id="pLook" maxlength="160" placeholder="pot en verre, couvercle doré, étiquette jaune" autocomplete="off"></div>
         <div class="field"><span class="label">Couleur du bouton</span><div class="swatches" id="pColors"></div></div>
@@ -569,6 +577,13 @@ nav.tabs { padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
     <p class="hint">Ces deux infos apparaissent sur les tickets de ce téléphone, pour savoir qui a vendu quoi et sur quelle foire. Tu peux les changer à tout moment en touchant le nom en haut.</p>
     <div class="field"><label class="label" for="regInput">Nom de la caisse</label><input id="regInput" maxlength="24" placeholder="Théo, Caisse 2…" autocomplete="off"></div>
     <div class="field"><label class="label" for="venteInput">Vente du jour</label><input id="venteInput" maxlength="40" placeholder="Foire de Lavaur, Marché de Rabastens…" list="venteList" autocomplete="off"><datalist id="venteList"></datalist></div>
+    <div class="field"><span class="label">Tarif du jour</span>
+      <div class="paym" id="tarifPick" role="group" aria-label="Tarif du jour" style="grid-template-columns:1fr 1fr">
+        <button type="button" data-t="marche" aria-pressed="false">Marché</button>
+        <button type="button" data-t="foire" aria-pressed="false">Foire</button>
+      </div>
+      <span class="hint">La caisse ne montre que les produits et les prix de ce tarif (fagots, pièces séchées).</span>
+    </div>
     <div class="field"><span class="label">Tickets sur ce téléphone</span>
       <div class="paym" id="nbTk" role="group" aria-label="Nombre de tickets" style="grid-template-columns:1fr 1fr">
         <button type="button" data-nb="1" aria-pressed="false">1 ticket</button>
@@ -592,6 +607,8 @@ nav.tabs { padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const TARIFS = { marche: "Marché", foire: "Foire" };
+const FOIRE_IDS = ["a-chipo-sechee-piece", "a-merguez-sechee-piece", "a-saucisse-seche-de-canard-piece"];
 const fmt = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
 const eur = c => fmt.format((c || 0) / 100);
 const parseEur = s => { const n = parseFloat(String(s ?? "").replace(/\s/g, "").replace(",", ".").replace(/[^\d.]/g, "")); return isFinite(n) ? Math.round(n * 100) : NaN; };
@@ -638,11 +655,28 @@ function armed(btn, label, run) {
 }
 
 /* ---------- register name ---------- */
-function renderReg() { $("#regName").textContent = (S.reg || "Sans nom") + (S.vente ? " · " + S.vente : ""); }
+function renderReg() {
+  $("#regName").textContent = (S.reg || "Sans nom") + (S.vente ? " · " + S.vente : "");
+  const t = $("#tarifTag"); t.hidden = !S.tarif; t.className = "tarif " + (S.tarif || ""); t.textContent = TARIFS[S.tarif] || "";
+}
+/* price list of the day: "marche" or "foire". Products tagged for the other one are hidden from the till. */
+function tarifOf(p) {
+  if (p.tarif === "marche" || p.tarif === "foire" || p.tarif === "") return p.tarif;
+  const t = (p.cat || "") + " " + p.name;
+  if (/\(march[ée]\)/i.test(t)) return "marche";
+  if (/\(foire\)/i.test(t) || FOIRE_IDS.includes(p.id)) return "foire";
+  return "";
+}
+function inTarif(p) { const t = tarifOf(p); return !t || !S.tarif || t === S.tarif; }
+function guessTarif(v) { return /march[ée]/i.test(v) ? "marche" : /foire|salon|f[êe]te/i.test(v) ? "foire" : ""; }
+function renderTarifPick() { $$("#tarifPick button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.t === S.tarifPick))); }
+$$("#tarifPick button").forEach(b => b.addEventListener("click", () => { S.tarifPick = b.dataset.t; S.tarifTouched = true; $("#tarifPick").classList.remove("need"); renderTarifPick(); }));
 function knownVentes() { return [...new Set([...allTickets().map(t => t.vente).filter(Boolean), ...S.venteHist])].sort((a, b) => a.localeCompare(b, "fr")); }
 function openRegSheet() {
   $("#regInput").value = S.reg; $("#venteInput").value = S.vente;
   S.nbPick = S.two ? 2 : 1; renderNb();
+  /* a new day: the tarif must be picked again (or guessed from the sale's name) */
+  S.tarifTouched = false; S.tarifPick = S.tarifDay === today() ? S.tarif : guessTarif(S.vente); $("#tarifPick").classList.remove("need"); renderTarifPick();
   [0, 1].forEach(i => { const n = slotName(i); $("#slotName" + i).value = /^Ticket \d$/.test(n) ? "" : n; });
   $("#venteList").replaceChildren(...knownVentes().map(v => { const o = el("option"); o.value = v; return o; }));
   openSheet("sName"); (S.reg ? $("#venteInput") : $("#regInput")).focus();
@@ -650,8 +684,11 @@ function openRegSheet() {
 $("#regBtn").addEventListener("click", openRegSheet);
 function renderNb() { $$("#nbTk button").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.nb === S.nbPick))); $("#nbNames").hidden = S.nbPick !== 2; }
 $$("#nbTk button").forEach(b => b.addEventListener("click", () => { S.nbPick = +b.dataset.nb; renderNb(); }));
+$("#venteInput").addEventListener("input", e => { if (!S.tarifTouched) { const g = guessTarif(e.target.value); if (g) { S.tarifPick = g; $("#tarifPick").classList.remove("need"); renderTarifPick(); } } });
 $("#regSave").addEventListener("click", () => {
   const v = $("#regInput").value.trim(); if (!v) { $("#regInput").focus(); return; }
+  if (!TARIFS[S.tarifPick]) { $("#tarifPick").classList.add("need"); $("#tarifPick").scrollIntoView({ block: "center" }); toast("Choisis le tarif : Marché ou Foire", 3000); return; }
+  S.tarif = S.tarifPick; S.tarifDay = today(); ls.set("caisse.tarif", S.tarif); ls.set("caisse.tarifDay", S.tarifDay);
   S.reg = v; ls.set("caisse.nom", v);
   S.vente = $("#venteInput").value.trim(); ls.set("caisse.vente", S.vente); ls.set("caisse.venteDay", today());
   if (S.vente && !S.venteHist.includes(S.vente)) { S.venteHist = [S.vente, ...S.venteHist].slice(0, 20); ls.set("caisse.ventes", S.venteHist); }
@@ -702,8 +739,9 @@ $$("nav.tabs button").forEach(b => b.addEventListener("click", () => setView(b.d
 function sortedProducts() { return [...S.products].sort((a, b) => (b.top ? 1 : 0) - (a.top ? 1 : 0) || (a.cat || "").localeCompare(b.cat || "", "fr") || a.name.localeCompare(b.name, "fr")); }
 function categories() { return [...new Set(S.products.map(p => p.cat).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr")); }
 
+function tillCats() { return [...new Set(S.products.filter(inTarif).map(p => p.cat).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr")); }
 function renderCaisse() {
-  const cats = categories(), wrap = $("#cats"); wrap.replaceChildren();
+  const cats = tillCats(), wrap = $("#cats"); wrap.replaceChildren();
   if (S.cat !== "Tout" && !cats.includes(S.cat)) S.cat = "Tout";
   wrap.hidden = cats.length < 2;
   ["Tout", ...cats].forEach(c => { const b = el("button", null, c); b.setAttribute("aria-pressed", String(S.cat === c)); b.onclick = () => { S.cat = c; renderCaisse(); }; wrap.append(b); });
@@ -719,7 +757,7 @@ function renderCaisse() {
   fr.onclick = () => { S.free = ""; $("#freeName").value = ""; renderFree(); openSheet("sFree"); }; g.append(fr);
 
   const nq = norm(S.q);
-  const list = sortedProducts().filter(p => nq ? norm(p.name + " " + (p.cat || "")).includes(nq) : (S.cat === "Tout" || p.cat === S.cat));
+  const list = sortedProducts().filter(inTarif).filter(p => nq ? norm(p.name + " " + (p.cat || "")).includes(nq) : (S.cat === "Tout" || p.cat === S.cat));
   $("#cats").hidden = $("#cats").hidden || !!nq;
   if (!S.products.length) {
     const e = el("div", "empty", S.dbState === "loading" ? "Chargement des produits…" : "Aucun produit pour l'instant. Ajoute tes articles dans l'onglet Produits.");
@@ -927,7 +965,7 @@ $("#confirmPay").addEventListener("click", async () => {
   const btn = $("#confirmPay"); btn.disabled = true;
   const full = cartTotal(), total = payTotal(), now = new Date(), g = parseEur($("#given").value);
   const doc = {
-    day: dayOf(now), at: now.toISOString(), caisse: S.reg || "Caisse", vente: S.vente || "", seller: S.uid || null,
+    day: dayOf(now), at: now.toISOString(), caisse: S.reg || "Caisse", vente: S.vente || "", tarif: S.tarif || "", seller: S.uid || null,
     items: S.cart.map(l => { const i = { pid: l.pid || null, name: l.name, price: l.price, qty: l.qty }; if (lineDisc(l)) { i.disc = lineDisc(l); if (l.pct) i.pct = l.pct; } if (l.weight) { i.weight = l.weight; i.base = l.base; } return i; }),
     total, pay: S.pay, status: "ok"
   };
@@ -992,7 +1030,7 @@ function handleScan(code) {
   if (code.length === 13 && /^\d+$/.test(code) && !eanOk(code)) { toast("Code " + code + " mal lu, rescanne l'étiquette", 4000); return; }
   const weighed = /^2\d{12}$/.test(code);
   const key = weighed ? code.slice(0, 7) : code;
-  const p = S.products.find(x => x.ean === key);
+  const p = S.products.find(x => x.ean === key && inTarif(x)) || S.products.find(x => x.ean === key);
   if (S.view === "retours") {
     if (!$("#sLot").hidden) { toast("Valide d'abord le numéro de lot", 3000); return; }
     if (!p) { openScanPick(code, key); return; }
@@ -1561,7 +1599,7 @@ function renderColors() {
 function fillForm(p) {
   S.editing = p ? p.id : null;
   $("#pName").value = p ? p.name : ""; $("#pPrice").value = p ? (p.price / 100).toFixed(2).replace(".", ",") : "";
-  $("#pCat").value = p ? (p.cat || "") : ""; $("#pUnit").value = p && p.unit === "kg" ? "kg" : "u"; $("#pLook").value = p ? (p.look || "") : ""; $("#pEan").value = p ? (p.ean || "") : ""; $("#pTop").checked = !!(p && p.top); S.pColor = p ? (p.color || 0) : S.pColor;
+  $("#pCat").value = p ? (p.cat || "") : ""; $("#pUnit").value = p && p.unit === "kg" ? "kg" : "u"; $("#pLook").value = p ? (p.look || "") : ""; $("#pEan").value = p ? (p.ean || "") : ""; $("#pTop").checked = !!(p && p.top); $("#pTarif").value = p ? tarifOf(p) : ""; S.pColor = p ? (p.color || 0) : S.pColor;
   $("#pFormTitle").textContent = p ? "Modifier « " + p.name + " »" : "Ajouter un produit";
   $("#pSave").textContent = p ? "Enregistrer" : "Ajouter"; $("#pCancel").hidden = !p; $("#pDel").hidden = !p;
   $("#pDel").textContent = "Supprimer ce produit"; $("#pDel").dataset.armed = ""; $("#pDel").classList.remove("armed");
@@ -1575,6 +1613,7 @@ function renderProduits() {
     const r = el("button", "prow"), sw = el("span", "sw"), pn = el("span", "pn", p.name);
     sw.style.background = `var(--t${(p.color || 0) % NCOLORS})`;
     if (p.cat || p.look || p.ean) pn.append(el("small", null, [p.cat, p.ean ? "code " + p.ean : "", p.look].filter(Boolean).join(" · ")));
+    const tg = tarifOf(p); if (tg) pn.firstChild.after(el("b", "tg tarif " + tg, TARIFS[tg]));
     r.append(sw, pn, el("span", "pp", eur(p.price) + (p.unit === "kg" ? "/kg" : "")));
     r.onclick = () => { fillForm(p); $("#main").scrollTop = 0; $("#pName").focus(); };
     list.append(r);
@@ -1587,7 +1626,7 @@ $("#pSave").addEventListener("click", async () => {
   const name = $("#pName").value.trim(), price = parseEur($("#pPrice").value);
   if (!name) { toast("Donne un nom au produit"); $("#pName").focus(); return; }
   if (isNaN(price) || price < 0) { toast("Prix invalide, par exemple 6,50"); $("#pPrice").focus(); return; }
-  const data = { name, price, unit: $("#pUnit").value === "kg" ? "kg" : "u", cat: $("#pCat").value.trim(), look: $("#pLook").value.trim(), ean: $("#pEan").value.replace(/\D/g, ""), top: $("#pTop").checked, color: S.pColor, updatedAt: new Date().toISOString() };
+  const data = { name, price, unit: $("#pUnit").value === "kg" ? "kg" : "u", cat: $("#pCat").value.trim(), look: $("#pLook").value.trim(), ean: $("#pEan").value.replace(/\D/g, ""), top: $("#pTop").checked, tarif: $("#pTarif").value, color: S.pColor, updatedAt: new Date().toISOString() };
   const id = S.editing || rid(), wasEdit = !!S.editing;
   fillForm(null);
   try { await tracked(S.db.collection("products").doc(id).set(data)); toast(wasEdit ? "Produit modifié" : "Produit ajouté"); }
@@ -1642,6 +1681,7 @@ S.lastToday = today();
 $("#bilanDay").value = S.day; renderColors(); renderAll();
 /* name + sale are kept on the viewer's account (private db subtree), with local storage as a fallback */
 S.venteDay = ls.get("caisse.venteDay", "");
+S.tarif = TARIFS[ls.get("caisse.tarif", "")] ? ls.get("caisse.tarif", "") : ""; S.tarifDay = ls.get("caisse.tarifDay", ""); renderReg(); renderCaisse();
 { const cached = ls.get("caisse.products", []); if (Array.isArray(cached) && cached.length) S.products = cached; }
 /* till name, sale and clients stay on this phone */
 function prefsRef() { return { get: async () => ({ exists: !!ST.prefs, data: () => ST.prefs }), set: async d => { ST.prefs = d; persist(); } }; }
@@ -1653,6 +1693,8 @@ async function loadPrefs() {
     if (typeof d.reg === "string" && d.reg) { S.reg = d.reg; ls.set("caisse.nom", d.reg); }
     if (typeof d.vente === "string") { S.vente = d.vente; ls.set("caisse.vente", d.vente); }
     if (typeof d.venteDay === "string") { S.venteDay = d.venteDay; ls.set("caisse.venteDay", d.venteDay); }
+    if (TARIFS[d.tarif]) { S.tarif = d.tarif; ls.set("caisse.tarif", d.tarif); }
+    if (typeof d.tarifDay === "string") { S.tarifDay = d.tarifDay; ls.set("caisse.tarifDay", d.tarifDay); }
     if (typeof d.rtClient === "string") { S.rtClient = d.rtClient; ls.set("caisse.rtClient", d.rtClient); }
     if (Array.isArray(d.rtClients)) { S.rtClients = d.rtClients.filter(x => typeof x === "string").slice(0, 30); ls.set("caisse.rtClients", S.rtClients); }
     if (Array.isArray(d.venteHist)) { S.venteHist = d.venteHist.filter(x => typeof x === "string").slice(0, 20); ls.set("caisse.ventes", S.venteHist); }
@@ -1660,10 +1702,10 @@ async function loadPrefs() {
 }
 async function savePrefs() {
   const r = prefsRef(); if (!r) return;
-  try { await r.set({ reg: S.reg, vente: S.vente, venteDay: S.venteDay, venteHist: S.venteHist, rtClient: S.rtClient || "", rtClients: S.rtClients || [] }); } catch {}
+  try { await r.set({ reg: S.reg, vente: S.vente, venteDay: S.venteDay, tarif: S.tarif || "", tarifDay: S.tarifDay || "", venteHist: S.venteHist, rtClient: S.rtClient || "", rtClients: S.rtClients || [] }); } catch {}
 }
 /* ask which sale this phone is at, once per day */
-function askIfNeeded() { if (!S.reg || S.venteDay !== today()) openRegSheet(); }
+function askIfNeeded() { if (!S.reg || S.venteDay !== today() || S.tarifDay !== today()) openRegSheet(); }
 
 /* ---------- local store: everything lives on this phone (IndexedDB), synced to Google Sheets when there is a network ---------- */
 var ST = { recs: {}, lastSrv: 0, url: "", code: "", device: "", lastSync: "", lastErr: "", seeded: false, prefs: null };
