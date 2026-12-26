@@ -614,6 +614,9 @@ const eur = c => fmt.format((c || 0) / 100);
 const parseEur = s => { const n = parseFloat(String(s ?? "").replace(/\s/g, "").replace(",", ".").replace(/[^\d.]/g, "")); return isFinite(n) ? Math.round(n * 100) : NaN; };
 const dayOf = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 const today = () => dayOf(new Date());
+/* prix du jour: product.promo = {jour:"AAAA-MM-JJ", prix:<centimes>} replaces the price on that day only (label weight still read at the normal €/kg) */
+const promoOn = p => !!(p && p.promo && p.promo.jour === today() && p.promo.prix > 0);
+const prixVente = p => promoOn(p) ? p.promo.prix : p.price;
 const hhmm = iso => { const d = new Date(iso); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
 const rid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const ls = {
@@ -765,7 +768,7 @@ function renderCaisse() {
   }
   list.forEach(p => {
     const b = el("button", "tile"); b.style.setProperty("--tc", `var(--t${(p.color || 0) % NCOLORS})`);
-    const pr = el("span", "pr", eur(p.price)); if (p.unit === "kg") pr.append(el("small", null, " /kg"));
+    const pr = el("span", "pr", eur(prixVente(p))); if (p.unit === "kg") pr.append(el("small", null, " /kg"));
     b.append(el("span", "nm", p.name), pr);
     const q = S.cart.filter(l => l.pid === p.id).reduce((s, l) => s + l.qty, 0);
     if (q) b.append(el("span", "q", String(q)));
@@ -843,8 +846,8 @@ function lineNet(l) { return lineGross(l) - lineDisc(l); }
 function cartTotal() { return S.cart.reduce((s, l) => s + lineNet(l), 0); }
 function cartCount() { return S.cart.reduce((s, l) => s + l.qty, 0); }
 function addToCart(p, qty) {
-  const l = S.cart.find(x => x.pid === p.id && x.price === p.price);
-  if (l) l.qty += qty; else S.cart.push({ key: rid(), pid: p.id, name: p.name, price: p.price, qty });
+  const pv = prixVente(p), l = S.cart.find(x => x.pid === p.id && x.price === pv);
+  if (l) l.qty += qty; else S.cart.push({ key: rid(), pid: p.id, name: p.name, price: pv, qty });
   saveCart(); renderCart(); renderCaisse();
 }
 function renderCart() {
@@ -1041,9 +1044,10 @@ function handleScan(code) {
 }
 function addScanned(p, code) {
   const weighed = /^2\d{12}$/.test(code);
-  if (!weighed) { addToCart(p, 1); const l = S.cart.find(x => x.pid === p.id && x.price === p.price); scanToast(p.name + " · " + eur(p.price), l); return; }
-  const price = parseInt(code.slice(7, 12), 10);
-  const weight = p.unit === "kg" && p.price ? Math.round(price * 1000 / p.price) : null;
+  if (!weighed) { addToCart(p, 1); const pv = prixVente(p), l = S.cart.find(x => x.pid === p.id && x.price === pv); scanToast(p.name + " · " + eur(pv), l); return; }
+  const labelPrice = parseInt(code.slice(7, 12), 10);
+  const weight = p.unit === "kg" && p.price ? Math.round(labelPrice * 1000 / p.price) : null;
+  const price = weight && promoOn(p) ? Math.round(weight * p.promo.prix / 1000) : labelPrice;
   const line = { key: rid(), pid: p.id, base: p.name, name: weight ? p.name + " · " + kgFmt(weight) : p.name, price, qty: 1, weight: weight || undefined };
   S.cart.push(line);
   saveCart(); renderCart(); renderCaisse();
@@ -1106,10 +1110,11 @@ const kgFmt = g => (g / 1000).toLocaleString("fr-FR", { minimumFractionDigits: 3
 function openWeight(queue, mode) { S.wq = queue.slice(); S.wMode = mode || null; nextWeight(); }
 function nextWeight() {
   S.wp = S.wq.shift(); if (!S.wp) { closeSheets(); return; }
-  S.w = ""; $("#wTitle").textContent = S.wp.name; $("#wPerKg").textContent = eur(S.wp.price) + " le kilo · tape le poids en grammes";
+  S.w = ""; $("#wTitle").textContent = S.wp.name; $("#wPerKg").textContent = eur(wPerKg()) + " le kilo · tape le poids en grammes";
   renderWeight(); openSheet("sWeight");
 }
-function weightPrice() { return Math.round(S.wp.price * parseInt(S.w || "0", 10) / 1000); }
+const wPerKg = () => S.wMode === "retour" ? S.wp.price : prixVente(S.wp);
+function weightPrice() { return Math.round(wPerKg() * parseInt(S.w || "0", 10) / 1000); }
 function renderWeight() {
   const g = parseInt(S.w || "0", 10);
   $("#wGrams").textContent = g ? g.toLocaleString("fr-FR") + " g" : "0 g";
