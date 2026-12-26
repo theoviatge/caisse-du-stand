@@ -415,6 +415,11 @@ nav.tabs { padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
           <div class="field"><label class="label" for="pUnit">Vendu</label><select id="pUnit"><option value="u">à l'unité</option><option value="kg">au kilo</option></select></div>
           <div class="field"><label class="label" for="pPrice">Prix (€)</label><input id="pPrice" inputmode="decimal" placeholder="6,50" autocomplete="off"></div>
           </div>
+        <div class="two">
+          <div class="field"><label class="label" for="pPromo">Prix promo (€)</label><input id="pPromo" inputmode="decimal" placeholder="aucune" autocomplete="off"></div>
+          <div class="field"><label class="label" for="pPromoDay">Promo le</label><input id="pPromoDay" type="date"></div>
+          </div>
+        <p class="hint" id="pPromoHint">Seulement ce jour-là. Au scan, le poids est lu avec le prix normal de l'étiquette, puis facturé au prix promo. Laisse vide pour aucune promo.</p>
         <div class="field"><label class="label" for="pCat">Catégorie</label><input id="pCat" maxlength="30" placeholder="Canards gras" list="catList" autocomplete="off"><datalist id="catList"></datalist></div>
         <div class="field"><label class="label" for="pEan">Code-barres relié (les 7 premiers chiffres de l'étiquette)</label><input id="pEan" maxlength="20" inputmode="numeric" placeholder="aucun" autocomplete="off"></div>
         <div class="field"><label class="label" for="pTarif">Tarif</label><select id="pTarif"><option value="">Marché et foire</option><option value="marche">Marché seulement</option><option value="foire">Foire seulement</option></select></div>
@@ -768,7 +773,7 @@ function renderCaisse() {
   }
   list.forEach(p => {
     const b = el("button", "tile"); b.style.setProperty("--tc", `var(--t${(p.color || 0) % NCOLORS})`);
-    const pr = el("span", "pr", eur(prixVente(p))); if (p.unit === "kg") pr.append(el("small", null, " /kg"));
+    const pr = el("span", "pr", (promoOn(p) ? "Promo " : "") + eur(prixVente(p))); if (p.unit === "kg") pr.append(el("small", null, " /kg"));
     b.append(el("span", "nm", p.name), pr);
     const q = S.cart.filter(l => l.pid === p.id).reduce((s, l) => s + l.qty, 0);
     if (q) b.append(el("span", "q", String(q)));
@@ -839,15 +844,18 @@ function renderSlots() {
     box.append(b);
   });
 }
-/* per-line discount: l.pct (percent) or l.off (euros, in cents) */
+/* per-line discount: l.pct (percent) or l.off (euros, in cents); a product promo is l.promoOff per unit + l.promo {prix, unit} for the ticket */
 function lineGross(l) { return l.price * l.qty; }
-function lineDisc(l) { const g = lineGross(l); return Math.max(0, Math.min(g, l.pct ? Math.round(g * l.pct / 100) : (l.off || 0))); }
+function lineDisc(l) { const g = lineGross(l); return Math.max(0, Math.min(g, l.pct ? Math.round(g * l.pct / 100) : l.off ? l.off : (l.promoOff || 0) * l.qty)); }
+function promoLine(l, p, net) { if (promoOn(p) && net < l.price) { l.promoOff = l.price - net; l.promo = { prix: p.promo.prix, normal: p.price, unit: p.unit === "kg" ? "kg" : "u" }; } return l; }
+const perU = (c, u) => eur(c) + (u === "kg" ? "/kg" : "");
+const discTxt = i => i.pct ? "remise " + i.pct + " %" : i.promo ? "promo " + perU(i.promo.prix, i.promo.unit) + (i.promo.normal ? " au lieu de " + perU(i.promo.normal, i.promo.unit) : "") + ", remise " + eur(i.disc) : "remise " + eur(i.disc);
 function lineNet(l) { return lineGross(l) - lineDisc(l); }
 function cartTotal() { return S.cart.reduce((s, l) => s + lineNet(l), 0); }
 function cartCount() { return S.cart.reduce((s, l) => s + l.qty, 0); }
 function addToCart(p, qty) {
-  const pv = prixVente(p), l = S.cart.find(x => x.pid === p.id && x.price === pv);
-  if (l) l.qty += qty; else S.cart.push({ key: rid(), pid: p.id, name: p.name, price: pv, qty });
+  const l = S.cart.find(x => x.pid === p.id && x.price === p.price && !x.pct && !x.off && (x.promoOff || 0) === (promoOn(p) ? p.price - p.promo.prix : 0));
+  if (l) l.qty += qty; else S.cart.push(promoLine({ key: rid(), pid: p.id, name: p.name, price: p.price, qty }, p, prixVente(p)));
   saveCart(); renderCart(); renderCaisse();
 }
 function renderCart() {
@@ -870,19 +878,19 @@ function renderCart() {
     const lt = el("div", "lt"), d = lineDisc(l);
     if (d) lt.append(el("s", null, eur(lineGross(l))));
     lt.append(document.createTextNode(eur(lineNet(l))));
-    const dl = el("button", "dlink", d ? "Remise " + (l.pct ? "−" + l.pct + " %" : "−" + eur(d)) + " · modifier" : "+ Remise");
+    const dl = el("button", "dlink", d ? (l.promo && !l.pct && !l.off ? "Promo " + eur(l.promo.prix) + (l.promo.unit === "kg" ? "/kg" : "") + " · −" + eur(d) : "Remise " + (l.pct ? "−" + l.pct + " %" : "−" + eur(d))) + " · modifier" : "+ Remise");
     dl.onclick = () => { S.discOpen = S.discOpen === l.key ? null : l.key; renderCart(); };
     nm.append(dl);
     r.append(nm, st, lt);
     if (S.discOpen === l.key) {
       const ed = el("div", "dedit");
-      [5, 10, 15, 20, 30, 50].forEach(pc => { const b = el("button", null, "−" + pc + " %"); b.setAttribute("aria-pressed", String(l.pct === pc)); b.onclick = () => { l.pct = pc; delete l.off; S.discOpen = null; saveCart(); renderCart(); renderCaisse(); }; ed.append(b); });
+      [5, 10, 15, 20, 30, 50].forEach(pc => { const b = el("button", null, "−" + pc + " %"); b.setAttribute("aria-pressed", String(l.pct === pc)); b.onclick = () => { l.pct = pc; delete l.off; delete l.promoOff; delete l.promo; S.discOpen = null; saveCart(); renderCart(); renderCaisse(); }; ed.append(b); });
       const inp = el("input"); inp.inputMode = "decimal"; inp.placeholder = "− € montant"; inp.setAttribute("aria-label", "Remise en euros sur " + l.name);
       if (l.off) inp.value = (l.off / 100).toFixed(2).replace(".", ",");
-      inp.onchange = () => { const v = parseEur(inp.value); if (!isNaN(v) && v > 0) { l.off = Math.min(v, lineGross(l)); delete l.pct; } else delete l.off; S.discOpen = null; saveCart(); renderCart(); renderCaisse(); };
+      inp.onchange = () => { const v = parseEur(inp.value); if (!isNaN(v) && v > 0) { l.off = Math.min(v, lineGross(l)); delete l.pct; } else delete l.off; delete l.promoOff; delete l.promo; S.discOpen = null; saveCart(); renderCart(); renderCaisse(); };
       inp.onkeydown = e => { if (e.key === "Enter") inp.blur(); };
       ed.append(inp);
-      if (d) { const z = el("button", null, "Aucune"); z.onclick = () => { delete l.pct; delete l.off; S.discOpen = null; saveCart(); renderCart(); renderCaisse(); }; ed.append(z); }
+      if (d) { const z = el("button", null, "Aucune"); z.onclick = () => { delete l.pct; delete l.off; delete l.promoOff; delete l.promo; S.discOpen = null; saveCart(); renderCart(); renderCaisse(); }; ed.append(z); }
       r.append(ed);
     }
     box.append(r);
@@ -969,7 +977,7 @@ $("#confirmPay").addEventListener("click", async () => {
   const full = cartTotal(), total = payTotal(), now = new Date(), g = parseEur($("#given").value);
   const doc = {
     day: dayOf(now), at: now.toISOString(), caisse: S.reg || "Caisse", vente: S.vente || "", tarif: S.tarif || "", seller: S.uid || null,
-    items: S.cart.map(l => { const i = { pid: l.pid || null, name: l.name, price: l.price, qty: l.qty }; if (lineDisc(l)) { i.disc = lineDisc(l); if (l.pct) i.pct = l.pct; } if (l.weight) { i.weight = l.weight; i.base = l.base; } return i; }),
+    items: S.cart.map(l => { const i = { pid: l.pid || null, name: l.name, price: l.price, qty: l.qty }; if (lineDisc(l)) { i.disc = lineDisc(l); if (l.pct) i.pct = l.pct; else if (l.promo && !l.off) i.promo = l.promo; } if (l.weight) { i.weight = l.weight; i.base = l.base; } return i; }),
     total, pay: S.pay, status: "ok"
   };
   if (total < full) { doc.subtotal = full; doc.remise = full - total; }
@@ -1044,11 +1052,11 @@ function handleScan(code) {
 }
 function addScanned(p, code) {
   const weighed = /^2\d{12}$/.test(code);
-  if (!weighed) { addToCart(p, 1); const pv = prixVente(p), l = S.cart.find(x => x.pid === p.id && x.price === pv); scanToast(p.name + " · " + eur(pv), l); return; }
+  if (!weighed) { addToCart(p, 1); const l = S.cart.find(x => x.pid === p.id && x.price === p.price && !x.pct && !x.off); scanToast(p.name + " · " + eur(prixVente(p)), l); return; }
   const labelPrice = parseInt(code.slice(7, 12), 10);
   const weight = p.unit === "kg" && p.price ? Math.round(labelPrice * 1000 / p.price) : null;
   const price = weight && promoOn(p) ? Math.round(weight * p.promo.prix / 1000) : labelPrice;
-  const line = { key: rid(), pid: p.id, base: p.name, name: weight ? p.name + " · " + kgFmt(weight) : p.name, price, qty: 1, weight: weight || undefined };
+  const line = promoLine({ key: rid(), pid: p.id, base: p.name, name: weight ? p.name + " · " + kgFmt(weight) : p.name, price: labelPrice, qty: 1, weight: weight || undefined }, p, price);
   S.cart.push(line);
   saveCart(); renderCart(); renderCaisse();
   if (navigator.vibrate) try { navigator.vibrate(30); } catch {}
@@ -1128,7 +1136,7 @@ $("#wAdd").addEventListener("click", () => {
   const g = parseInt(S.w || "0", 10); if (!S.wp || g <= 0) return;
   const price = weightPrice();
   if (S.wMode === "retour") { const p = S.wp; S.wq = []; closeSheets(); withLot(p, lot => addReturn(p, lot, { price, weight: g })); return; }
-  const line = { key: rid(), pid: S.wp.id, base: S.wp.name, name: S.wp.name + " · " + kgFmt(g), price, qty: 1, weight: g };
+  const line = promoLine({ key: rid(), pid: S.wp.id, base: S.wp.name, name: S.wp.name + " · " + kgFmt(g), price: Math.round(S.wp.price * g / 1000), qty: 1, weight: g }, S.wp, price);
   S.cart.push(line);
   saveCart(); renderCart(); renderCaisse(); scanToast(S.wp.name + " · " + eur(price), line);
   nextWeight();
@@ -1194,9 +1202,11 @@ function smsText(t) {
   const d = new Date(t.at || Date.now());
   const L = ["Ticket de caisse - La Ferme du Lacas", d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + " à " + hhmm(d.toISOString()) + (t.vente ? " - " + t.vente : ""), ""];
   (t.items || []).forEach(i => {
-    L.push((i.qty > 1 ? i.qty + " x " : "") + i.name + " : " + eur(i.price * i.qty - (i.disc || 0)) + (i.disc ? " (remise " + (i.pct ? i.pct + " %" : eur(i.disc)) + ")" : ""));
+    L.push((i.qty > 1 ? i.qty + " x " : "") + i.name + " : " + eur(i.price * i.qty - (i.disc || 0)) + (i.disc ? " (" + discTxt(i) + ")" : ""));
   });
   L.push("");
+  const saved = (t.items || []).reduce((a, i) => a + (i.disc || 0), 0);
+  if (saved) L.push("Vos remises : -" + eur(saved));
   if (t.remise) L.push("Sous-total : " + eur(t.subtotal) + " - arrondi : -" + eur(t.remise));
   L.push("TOTAL : " + eur(t.total) + (t.pay ? " (" + (PAY[t.pay] || t.pay) + ")" : ""));
   if (t.pay === "especes" && t.given != null) L.push("Reçu " + eur(t.given) + " - rendu " + eur(t.change || 0));
@@ -1243,7 +1253,7 @@ async function renderTickets() {
     c.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target === c) { e.preventDefault(); toggle(); } });
     if (S.openTk === t.id) {
       const d = el("div", "tk-detail");
-      (t.items || []).forEach(i => { const r = el("div", "bar-row"); r.style.gridTemplateColumns = "1fr auto"; r.append(el("span", null, i.qty + " × " + i.name + (i.disc ? " (remise " + (i.pct ? i.pct + " %" : eur(i.disc)) + ")" : "")), el("span", "bv", eur(i.price * i.qty - (i.disc || 0)))); d.append(r); });
+      (t.items || []).forEach(i => { const r = el("div", "bar-row"); r.style.gridTemplateColumns = "1fr auto"; r.append(el("span", null, i.qty + " × " + i.name + (i.disc ? " (" + discTxt(i) + ")" : "")), el("span", "bv", eur(i.price * i.qty - (i.disc || 0)))); d.append(r); });
       if (t.remise) d.append(el("div", "hint", "Arrondi : " + eur(t.subtotal) + " ramené à " + eur(t.total)));
       if (t.pay === "especes" && t.given != null) d.append(el("div", "hint", "Reçu " + eur(t.given) + " · rendu " + eur(t.change || 0)));
       if (t.vendeur) d.append(el("div", "hint", "Vendu par : " + t.vendeur));
@@ -1604,7 +1614,9 @@ function renderColors() {
 function fillForm(p) {
   S.editing = p ? p.id : null;
   $("#pName").value = p ? p.name : ""; $("#pPrice").value = p ? (p.price / 100).toFixed(2).replace(".", ",") : "";
-  $("#pCat").value = p ? (p.cat || "") : ""; $("#pUnit").value = p && p.unit === "kg" ? "kg" : "u"; $("#pLook").value = p ? (p.look || "") : ""; $("#pEan").value = p ? (p.ean || "") : ""; $("#pTop").checked = !!(p && p.top); $("#pTarif").value = p ? tarifOf(p) : ""; S.pColor = p ? (p.color || 0) : S.pColor;
+  $("#pCat").value = p ? (p.cat || "") : ""; $("#pUnit").value = p && p.unit === "kg" ? "kg" : "u"; $("#pLook").value = p ? (p.look || "") : ""; $("#pEan").value = p ? (p.ean || "") : ""; $("#pTop").checked = !!(p && p.top); $("#pTarif").value = p ? tarifOf(p) : "";
+  const pr = p && p.promo && p.promo.prix > 0 && p.promo.jour >= today() ? p.promo : null;
+  $("#pPromo").value = pr ? (pr.prix / 100).toFixed(2).replace(".", ",") : ""; $("#pPromoDay").value = pr ? pr.jour : today(); S.pColor = p ? (p.color || 0) : S.pColor;
   $("#pFormTitle").textContent = p ? "Modifier « " + p.name + " »" : "Ajouter un produit";
   $("#pSave").textContent = p ? "Enregistrer" : "Ajouter"; $("#pCancel").hidden = !p; $("#pDel").hidden = !p;
   $("#pDel").textContent = "Supprimer ce produit"; $("#pDel").dataset.armed = ""; $("#pDel").classList.remove("armed");
@@ -1619,6 +1631,7 @@ function renderProduits() {
     sw.style.background = `var(--t${(p.color || 0) % NCOLORS})`;
     if (p.cat || p.look || p.ean) pn.append(el("small", null, [p.cat, p.ean ? "code " + p.ean : "", p.look].filter(Boolean).join(" · ")));
     const tg = tarifOf(p); if (tg) pn.firstChild.after(el("b", "tg tarif " + tg, TARIFS[tg]));
+    if (p.promo && p.promo.prix > 0 && p.promo.jour >= today()) pn.append(el("small", null, "Promo " + eur(p.promo.prix) + (p.unit === "kg" ? "/kg" : "") + (promoOn(p) ? " aujourd'hui" : " le " + dayLabel(p.promo.jour))));
     r.append(sw, pn, el("span", "pp", eur(p.price) + (p.unit === "kg" ? "/kg" : "")));
     r.onclick = () => { fillForm(p); $("#main").scrollTop = 0; $("#pName").focus(); };
     list.append(r);
@@ -1631,7 +1644,10 @@ $("#pSave").addEventListener("click", async () => {
   const name = $("#pName").value.trim(), price = parseEur($("#pPrice").value);
   if (!name) { toast("Donne un nom au produit"); $("#pName").focus(); return; }
   if (isNaN(price) || price < 0) { toast("Prix invalide, par exemple 6,50"); $("#pPrice").focus(); return; }
+  const promoTxt = $("#pPromo").value.trim(), promoPrix = promoTxt ? parseEur(promoTxt) : 0, promoDay = $("#pPromoDay").value || today();
+  if (promoTxt && (isNaN(promoPrix) || promoPrix <= 0)) { toast("Prix promo invalide, par exemple 14,95"); $("#pPromo").focus(); return; }
   const data = { name, price, unit: $("#pUnit").value === "kg" ? "kg" : "u", cat: $("#pCat").value.trim(), look: $("#pLook").value.trim(), ean: $("#pEan").value.replace(/\D/g, ""), top: $("#pTop").checked, tarif: $("#pTarif").value, color: S.pColor, updatedAt: new Date().toISOString() };
+  if (promoPrix > 0) data.promo = { jour: promoDay, prix: promoPrix };
   const id = S.editing || rid(), wasEdit = !!S.editing;
   fillForm(null);
   try { await tracked(S.db.collection("products").doc(id).set(data)); toast(wasEdit ? "Produit modifié" : "Produit ajouté"); }
