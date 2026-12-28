@@ -131,8 +131,8 @@ main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-blo
 .cartbar .slots button.busy:not([aria-pressed="true"]) { border-color: var(--money); }
 
 /* Tabs */
-nav.tabs { flex: none; display: grid; grid-template-columns: repeat(5, 1fr); background: var(--surface); border-top: 1px solid var(--line); padding-block: 4px; }
-nav.tabs button { border: 0; background: none; padding: 8px 2px 6px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: .78rem; color: var(--muted); letter-spacing: .02em; }
+nav.tabs { flex: none; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); background: var(--surface); border-top: 1px solid var(--line); padding-block: 4px; }
+nav.tabs button { border: 0; background: none; padding: 8px 2px 6px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: .74rem; color: var(--muted); letter-spacing: .02em; }
 nav.tabs svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 nav.tabs button[aria-current="page"] { color: var(--accent); font-weight: 700; }
 
@@ -268,6 +268,20 @@ table.sold td:not(:first-child) { text-align: right; font-family: var(--f-num); 
 .rt-it .bv { font-family: var(--f-num); }
 .rt-it button { border: 1px solid var(--line); background: none; border-radius: 8px; padding: 4px 10px; color: var(--danger); }
 .rt-it button.armed { background: var(--danger); color: #fff; }
+/* Stocks */
+.st-alert { border-color: var(--danger); }
+.st-alert h3 { color: var(--danger); }
+.st-dlc.soon small, .st-dlc.soon .dl { color: #c77700; }
+.st-dlc.past small, .st-dlc.past .dl { color: var(--danger); }
+.st-dlc .dl { font-weight: 700; }
+.st-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; border-bottom: 1px dashed var(--line); }
+.st-row .rt-row { border-bottom: 0; }
+.st-row .minus { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 6px 12px; font: 700 1rem var(--f-num); }
+.lots button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+.stepper { display: grid; grid-template-columns: 56px 1fr 56px; gap: 8px; align-items: center; }
+.stepper button { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 10px 0; font: 700 1.4rem var(--f-num); }
+.stepper b { text-align: center; font: 700 1.6rem var(--f-num); }
+.dlcdate { font: 700 1.3rem var(--f-num); border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 10px; width: 100%; }
 .lotval { font: 700 2rem var(--f-num); text-align: center; letter-spacing: .04em; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 10px; width: 100%; }
 .lots { display: flex; gap: 8px; flex-wrap: wrap; }
 .lots button { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 7px 14px; font-family: var(--f-num); }
@@ -407,6 +421,28 @@ nav.tabs { padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
       <div id="rtDoneWrap" class="list" hidden><h3 class="label">Feuilles terminées</h3><div class="list" id="rtDone"></div></div>
     </section>
 
+    <section class="view" id="v-stocks" hidden>
+      <div class="field"><label class="label" for="stMag">Magasin</label><div class="srow"><input id="stMag" class="search" maxlength="40" placeholder="Nom du magasin" list="stMagList" autocomplete="off"><button class="kbtn" data-vkb="stMag" aria-label="Afficher le clavier" aria-pressed="false">⌨</button></div><datalist id="stMagList"></datalist></div>
+      <div class="vkb" data-vkb-for="stMag" data-upper hidden></div>
+      <div class="lots" id="stMags"></div>
+      <div class="seg" role="group" aria-label="Que faire au scan">
+        <button id="stIn" aria-pressed="true">Entrée en stock</button>
+        <button id="stOut" aria-pressed="false">Sortie (vendu, jeté)</button>
+      </div>
+      <p class="hint" id="stHelp"></p>
+      <button class="btn primary" id="stCam" type="button">Scanner avec l'appareil photo</button>
+      <button class="btn" id="stManual">+ Ajouter un produit sans code-barres</button>
+      <div class="card st-alert" id="stAlert" hidden><h3>À écouler en priorité</h3><div id="stAlertList"></div></div>
+      <div class="srow"><input type="search" class="search" id="stQ" placeholder="Chercher dans le stock" aria-label="Chercher dans le stock" autocomplete="off"></div>
+      <div class="list" id="stList"></div>
+      <div class="kpis">
+        <div class="kpi main"><span class="label">Valeur du stock</span><b id="stTot">0,00 €</b></div>
+        <div class="kpi"><span class="label">Articles</span><b id="stN">0</b></div>
+        <div class="kpi"><span class="label">Poids</span><b id="stKg">–</b></div>
+      </div>
+      <button class="btn" id="stCopy">Copier l'état du stock</button>
+    </section>
+
     <section class="view" id="v-produits" hidden>
       <div class="card" id="pForm">
         <h3 id="pFormTitle">Ajouter un produit</h3>
@@ -446,6 +482,7 @@ nav.tabs { padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
     <button data-view="tickets"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>Tickets</button>
     <button data-view="bilan"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Bilan</button>
     <button data-view="retours"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>Retours</button>
+    <button data-view="stocks"><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M5 10h14M9 5v2M9 13v3"/></svg>Stocks</button>
     <button data-view="produits"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/></svg>Produits</button>
   </nav>
 </div>
@@ -552,6 +589,21 @@ nav.tabs { padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
   </div>
 </div>
 
+<div class="sheet" id="sDlc" hidden>
+  <div class="panel">
+    <div class="sheet-head"><h2 id="dlcTitle">DLC</h2><button class="x" data-close aria-label="Fermer">×</button></div>
+    <p class="hint" id="dlcInfo"></p>
+    <div id="dlcQtyBox"><span class="label">Nombre d'articles</span>
+      <div class="stepper"><button type="button" id="dlcMinus" aria-label="Un de moins">−</button><b id="dlcQty">1</b><button type="button" id="dlcPlus" aria-label="Un de plus">+</button></div>
+    </div>
+    <div id="dlcKnownBox"><span class="label">DLC déjà en stock pour ce produit : touche-la pour ajouter</span><div class="lots" id="dlcKnown"></div></div>
+    <label class="label" for="dlcDate">Autre DLC</label>
+    <input type="date" id="dlcDate" class="dlcdate">
+    <div class="lots" id="dlcQuick"></div>
+    <button class="btn primary" id="dlcOk" disabled>Ajouter au stock</button>
+  </div>
+</div>
+
 <div class="sheet" id="sSync" hidden>
   <div class="panel">
     <div class="sheet-head"><h2>Synchronisation</h2><button class="x" data-close aria-label="Fermer">×</button></div>
@@ -639,7 +691,8 @@ const S = {
   view: "caisse", pending: 0, mineOnly: false, openTk: null,
   pay: null, editing: null, pColor: 0, free: "", found: [], dbState: "loading",
   outbox: ls.get("caisse.outbox", []), offline: false, flushing: false,
-  retours: [], rtSheets: [], rtDay: today(), rtClient: ls.get("caisse.rtClient", ""), rtClients: ls.get("caisse.rtClients", []), unsubR: null, rtLots: ls.get("caisse.rtLots", {}), rtOpen: null, pickMode: null, wMode: null
+  retours: [], rtSheets: [], rtDay: today(), rtClient: ls.get("caisse.rtClient", ""), rtClients: ls.get("caisse.rtClients", []), unsubR: null, rtLots: ls.get("caisse.rtLots", {}), rtOpen: null, pickMode: null, wMode: null,
+  stocks: [], stMag: ls.get("caisse.stMag", ""), stMags: ls.get("caisse.stMags", []), stMode: "in", stOpen: null, unsubS: null
 };
 
 /* ---------- toast & sheets ---------- */
@@ -735,7 +788,7 @@ function showBanner(msg) { const b = $("#dbBanner"); b.textContent = msg; b.hidd
 function setView(v) {
   S.view = v;
   $$("nav.tabs button").forEach(b => { if (b.dataset.view === v) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
-  ["caisse", "tickets", "bilan", "retours", "produits"].forEach(n => $("#v-" + n).hidden = n !== v);
+  ["caisse", "tickets", "bilan", "retours", "stocks", "produits"].forEach(n => $("#v-" + n).hidden = n !== v);
   $("#cartbar").hidden = v !== "caisse";
   $("#main").scrollTop = 0;
   if (v === "tickets" || v === "bilan") { if (S.day !== $("#bilanDay").value) $("#bilanDay").value = S.day; }
@@ -1042,6 +1095,11 @@ function handleScan(code) {
   const weighed = /^2\d{12}$/.test(code);
   const key = weighed ? code.slice(0, 7) : code;
   const p = S.products.find(x => x.ean === key && inTarif(x)) || S.products.find(x => x.ean === key);
+  if (S.view === "stocks") {
+    if (!$("#sDlc").hidden) { toast("Choisis d'abord la DLC de l'article en cours", 3000); return; }
+    if (!p) { openScanPick(code, key); return; }
+    stockScanned(p, code); return;
+  }
   if (S.view === "retours") {
     if (!$("#sLot").hidden) { toast("Valide d'abord le numéro de lot", 3000); return; }
     if (!p) { openScanPick(code, key); return; }
@@ -1100,8 +1158,9 @@ function renderScanList() {
     r.onclick = () => {
       const sp = scanPending, mode = S.pickMode; scanPending = null; S.pickMode = null; closeSheets();
       if (mode === "retour") { returnManual(p); return; }
+      if (mode === "stock") { stockManual(p); return; }
       if (!sp) return; linkEan(p, sp.key);
-      if (S.view === "retours") returnScanned(p, sp.code); else addScanned(p, sp.code);
+      if (S.view === "stocks") stockScanned(p, sp.code); else if (S.view === "retours") returnScanned(p, sp.code); else addScanned(p, sp.code);
     };
     box.append(r);
   });
@@ -1606,6 +1665,197 @@ function subscribeRetours() {
   }, err => { if (err.code === "unavailable") setTimeout(subscribeRetours, 3000); else toast("Les retours n'ont pas pu se charger (" + (err.code || "erreur") + ")", 5000); });
 }
 
+/* ---------- stocks: one doc per entry in "stocks" {mag, pid, name, dlc, qty, weight?, price?, code?, at}; grouped product → DLC, per shop ---------- */
+const MS_DAY = 86400000;
+function daysTo(d) { const [y, m, dd] = d.split("-").map(Number), [ty, tm, td] = today().split("-").map(Number); return Math.round((Date.UTC(y, m - 1, dd) - Date.UTC(ty, tm - 1, td)) / MS_DAY); }
+function dlcTxt(d) { if (!d) return "sans DLC"; const [y, m, dd] = d.split("-"); return dd + "/" + m + (y !== today().slice(0, 4) ? "/" + y.slice(2) : ""); }
+function dlcWhen(d) { if (!d) return ""; const n = daysTo(d); return n < 0 ? "dépassée de " + (-n) + " j" : n === 0 ? "aujourd'hui" : n === 1 ? "demain" : "dans " + n + " j"; }
+const dlcCls = d => !d ? "" : daysTo(d) < 0 ? "past" : daysTo(d) <= 2 ? "soon" : "";
+const stQty = r => r.qty || 1;
+const stVal = r => r.weight || !r.price ? (r.price || 0) : r.price * stQty(r);
+const MAGASINS = ["Pechbonnieu", "Rabastens", "Salvagnac", "Puygouzon"];
+function magStocks() { return S.stocks.filter(r => (r.mag || "") === S.stMag); }
+function stLast() { return ls.get("caisse.stLast", {}); }
+
+function setMag(v) {
+  S.stMag = v.trim(); ls.set("caisse.stMag", S.stMag);
+  if (S.stMag && !S.stMags.includes(S.stMag)) { S.stMags = [S.stMag, ...S.stMags].slice(0, 30); ls.set("caisse.stMags", S.stMags); }
+  S.stOpen = null; renderStocks();
+}
+function renderMag() {
+  const i = $("#stMag"); if (document.activeElement !== i && i.value.trim() !== S.stMag) i.value = S.stMag;
+  const names = [...new Set([...MAGASINS, ...S.stMags, ...S.stocks.map(r => r.mag).filter(Boolean)])];
+  $("#stMagList").replaceChildren(...names.map(n => { const o = el("option"); o.value = n; return o; }));
+  const box = $("#stMags"); box.replaceChildren();
+  names.forEach(n => { const b = el("button", null, n); b.type = "button"; b.setAttribute("aria-pressed", String(n === S.stMag)); b.onclick = () => setMag(n); box.append(b); });
+}
+$("#stMag").addEventListener("change", e => setMag(e.target.value));
+$("#stMag").addEventListener("keydown", e => { if (e.key === "Enter") e.target.blur(); });
+document.querySelector('[data-vkb="stMag"]').addEventListener("click", () => { if (document.querySelector('[data-vkb-for="stMag"]').hidden) setMag($("#stMag").value); });
+function setStMode(m) { S.stMode = m; $("#stIn").setAttribute("aria-pressed", String(m === "in")); $("#stOut").setAttribute("aria-pressed", String(m === "out")); renderStocks(); }
+$("#stIn").addEventListener("click", () => setStMode("in"));
+$("#stOut").addEventListener("click", () => setStMode("out"));
+$("#stQ").addEventListener("input", () => renderStocks());
+
+/* scanning or picking a product */
+function stockScanned(p, code) {
+  const weighed = /^2\d{12}$/.test(code);
+  const price = weighed ? parseInt(code.slice(7, 12), 10) : p.price;
+  const weight = weighed && p.unit === "kg" && p.price ? Math.round(price * 1000 / p.price) : null;
+  if (S.stMode === "out") { stockOut(p, weighed ? code : ""); return; }
+  openDlc(p, weighed ? { price, weight, code, fixed: true } : { price: p.unit === "kg" ? null : p.price, code });
+}
+function stockManual(p) {
+  if (S.stMode === "out") { stockOut(p, ""); return; }
+  openDlc(p, { price: p.unit === "kg" ? null : p.price });
+}
+$("#stManual").addEventListener("click", () => {
+  S.pickMode = "stock"; scanPending = null; $("#sScan h2").textContent = "Quel produit ?";
+  $("#scanInfo").textContent = S.stMode === "out" ? "Choisis le produit à sortir du stock (la DLC la plus proche part en premier)." : "Pour un produit sans étiquette. Choisis le rayon puis le produit.";
+  $("#scanQ").value = ""; S.scanCat = null; renderScanList(); openSheet("sScan");
+});
+
+/* DLC window: tap a DLC already in stock for one-tap entry, or pick another date */
+let dlcCtx = null;
+function openDlc(p, info) {
+  if (!S.db || S.readOnly) { toast("Stock non enregistré : cette caisse ne peut pas écrire.", 4000); return; }
+  if (!S.stMag) { toast("Choisis d'abord le magasin en haut de l'onglet Stocks", 4000); return; }
+  dlcCtx = { p, info, qty: 1 };
+  $("#dlcTitle").textContent = p.name + (info.weight ? " · " + kgFmt(info.weight) : "");
+  $("#dlcInfo").textContent = (S.stMag ? "Magasin " + S.stMag + ". " : "") + "Choisis la date limite de cet article. Un même produit peut avoir plusieurs DLC : chacune est comptée à part.";
+  $("#dlcQtyBox").hidden = !!info.fixed; $("#dlcQty").textContent = "1";
+  const known = [...new Set(magStocks().filter(r => r.pid === p.id).map(r => r.dlc).filter(Boolean))];
+  const last = stLast()[p.id]; if (last && !known.includes(last) && daysTo(last) >= -1) known.push(last);
+  known.sort();
+  const box = $("#dlcKnown"); box.replaceChildren(); $("#dlcKnownBox").hidden = !known.length;
+  known.forEach(d => { const b = el("button", null, dlcTxt(d) + " · " + dlcWhen(d)); b.type = "button"; b.onclick = () => dlcPick(d); box.append(b); });
+  $("#dlcDate").value = ""; $("#dlcDate").min = dayOf(new Date(Date.now() - 7 * MS_DAY));
+  const q = $("#dlcQuick"); q.replaceChildren();
+  [3, 5, 7, 10, 14, 21].forEach(n => { const b = el("button", null, "+" + n + " j"); b.type = "button"; b.onclick = () => { $("#dlcDate").value = dayOf(new Date(Date.now() + n * MS_DAY)); renderDlcOk(); }; q.append(b); });
+  renderDlcOk(); openSheet("sDlc");
+}
+function renderDlcOk() { const d = $("#dlcDate").value; $("#dlcOk").disabled = !d; $("#dlcOk").textContent = d ? "Ajouter au stock · DLC " + dlcTxt(d) : "Ajouter au stock"; }
+$("#dlcDate").addEventListener("input", renderDlcOk);
+$("#dlcDate").addEventListener("change", renderDlcOk);
+$("#dlcMinus").addEventListener("click", () => { if (dlcCtx && dlcCtx.qty > 1) { dlcCtx.qty--; $("#dlcQty").textContent = String(dlcCtx.qty); } });
+$("#dlcPlus").addEventListener("click", () => { if (dlcCtx && dlcCtx.qty < 999) { dlcCtx.qty++; $("#dlcQty").textContent = String(dlcCtx.qty); } });
+$("#dlcOk").addEventListener("click", () => { const d = $("#dlcDate").value; if (d) dlcPick(d); });
+function dlcPick(dlc) {
+  const c = dlcCtx; dlcCtx = null; $("#sDlc").hidden = true; if (!c) return;
+  addStock(c.p, dlc, c.qty, c.info);
+}
+async function addStock(p, dlc, qty, { price, weight, code }) {
+  const doc = { mag: S.stMag || "", pid: p.id, name: p.name, dlc, qty, at: new Date().toISOString(), caisse: S.reg || "Caisse" };
+  if (price) doc.price = price; if (weight) doc.weight = weight; if (code) doc.code = code;
+  const id = "st_" + rid();
+  const L = stLast(); L[p.id] = dlc; ls.set("caisse.stLast", L);
+  try { await tracked(S.db.collection("stocks").doc(id).set(doc)); } catch (e) { dbError(e, "l'article n'a pas été mis en stock"); return; }
+  if (navigator.vibrate) try { navigator.vibrate(30); } catch {}
+  const n = magStocks().filter(r => r.pid === p.id && r.dlc === dlc).reduce((t, r) => t + stQty(r), 0);
+  toast(p.name + " · DLC " + dlcTxt(dlc) + " · " + n + " en stock" + (weight ? " · " + kgFmt(weight) : ""), 3500, () => S.db.collection("stocks").doc(id).delete());
+}
+/* take one article out: the same label if it was scanned, else the nearest DLC first */
+async function stockOut(p, code) {
+  const mine = magStocks().filter(r => r.pid === p.id);
+  if (!S.stMag) { toast("Choisis d'abord le magasin en haut de l'onglet Stocks", 4000); return; }
+  if (!mine.length) { toast("Pas de " + p.name + " en stock" + (S.stMag ? " à " + S.stMag : ""), 3500); return; }
+  const r = (code && mine.find(x => x.code === code)) || mine.slice().sort((a, b) => (a.dlc || "9").localeCompare(b.dlc || "9") || (a.at || "").localeCompare(b.at || ""))[0];
+  await takeOne(r);
+}
+async function takeOne(r) {
+  const before = { mag: r.mag, pid: r.pid, name: r.name, dlc: r.dlc, qty: r.qty, at: r.at, caisse: r.caisse };
+  ["price", "weight", "code"].forEach(k => { if (r[k]) before[k] = r[k]; });
+  const ref = S.db.collection("stocks").doc(r.id);
+  try { await tracked(stQty(r) > 1 ? ref.update({ qty: stQty(r) - 1 }) : ref.delete()); } catch (e) { dbError(e, "l'article n'a pas été sorti"); return; }
+  if (navigator.vibrate) try { navigator.vibrate(30); } catch {}
+  const left = magStocks().filter(x => x.pid === r.pid && x.dlc === r.dlc).reduce((t, x) => t + stQty(x), 0);
+  toast("Sorti : " + r.name + " · DLC " + dlcTxt(r.dlc) + (r.weight ? " · " + kgFmt(r.weight) : "") + " · reste " + left, 3500, () => ref.set(before));
+}
+
+function stGroups(list) {
+  const prods = new Map();
+  list.forEach(r => {
+    const k = r.pid || r.name; if (!prods.has(k)) prods.set(k, { pid: r.pid, name: r.name, dlcs: new Map(), n: 0, g: 0, ca: 0 });
+    const P = prods.get(k), d = r.dlc || ""; if (!P.dlcs.has(d)) P.dlcs.set(d, { dlc: d, items: [], n: 0, g: 0, ca: 0 });
+    const D = P.dlcs.get(d); D.items.push(r);
+    [D, P].forEach(x => { x.n += stQty(r); x.g += r.weight || 0; x.ca += stVal(r); });
+  });
+  const out = [...prods.values()].sort((a, b) => a.name.localeCompare(b.name, "fr"));
+  out.forEach(P => P.dlcs = new Map([...P.dlcs.entries()].sort((a, b) => (a[0] || "9").localeCompare(b[0] || "9"))));
+  return out;
+}
+function renderStocks() {
+  if (S.view !== "stocks") return;
+  renderMag();
+  $("#stHelp").textContent = S.stMode === "out"
+    ? "Mode sortie : chaque scan enlève un article du stock" + (S.stMag ? " de " + S.stMag : "") + " (la même étiquette si elle est en stock, sinon la DLC la plus proche)."
+    : !S.stMag ? "Touche d'abord le magasin ci-dessus, puis scanne les produits : la caisse te demande la DLC à chaque article."
+    : "Scanne les produits qui arrivent" + (S.stMag ? " à " + S.stMag : "") + " : la caisse te demande la DLC à chaque article. Un produit peut avoir plusieurs DLC, elles sont comptées à part.";
+  $("#stCam").textContent = S.stMode === "out" ? "Scanner une sortie avec l'appareil photo" : "Scanner avec l'appareil photo";
+  $("#stManual").textContent = S.stMode === "out" ? "− Sortir un produit sans code-barres" : "+ Ajouter un produit sans code-barres";
+  const all = magStocks(), nq = norm($("#stQ").value);
+  const groups = stGroups(nq ? all.filter(r => norm(r.name).includes(nq)) : all);
+  /* nearest dates first, across products */
+  const urgent = [];
+  stGroups(all).forEach(P => P.dlcs.forEach(D => { if (D.dlc && daysTo(D.dlc) <= 2) urgent.push({ P, D }); }));
+  urgent.sort((a, b) => a.D.dlc.localeCompare(b.D.dlc));
+  $("#stAlert").hidden = !urgent.length;
+  $("#stAlertList").replaceChildren(...urgent.map(({ P, D }) => {
+    const row = el("div", "rt-row st-dlc " + dlcCls(D.dlc)), a = el("span", null, P.name);
+    a.append(el("small", null, "DLC " + dlcTxt(D.dlc) + " · " + dlcWhen(D.dlc) + " · " + qtyTxt(D)));
+    row.append(a, el("span", "bv", eur(D.ca))); return row;
+  }));
+  const list = $("#stList"); list.replaceChildren();
+  if (!groups.length) list.append(el("div", "empty", S.dbState === "loading" ? "Chargement…" : nq ? "Rien de tel dans ce stock." : "Stock vide" + (S.stMag ? " pour " + S.stMag : "") + ". Scanne un produit pour commencer."));
+  let N = 0, G = 0, CA = 0;
+  groups.forEach(P => {
+    N += P.n; G += P.g; CA += P.ca;
+    const c = el("div", "card"), head = el("div", "rt-lot");
+    head.append(el("h3", null, P.name), el("b", null, P.n + (P.g ? " · " + kgFmt(P.g) : ""))); c.append(head);
+    P.dlcs.forEach(D => {
+      const key = P.name + "|" + D.dlc, wrap = el("div", "st-row st-dlc " + dlcCls(D.dlc)), row = el("button", "rt-row");
+      const a = el("span"); a.append(el("span", "dl", "DLC " + dlcTxt(D.dlc)), el("small", null, (D.dlc ? dlcWhen(D.dlc) + " · " : "") + qtyTxt(D)));
+      row.append(a, el("span", "bv", eur(D.ca)));
+      row.setAttribute("aria-expanded", String(S.stOpen === key));
+      row.onclick = () => { S.stOpen = S.stOpen === key ? null : key; renderStocks(); };
+      const minus = el("button", "minus", "−1"); minus.type = "button"; minus.setAttribute("aria-label", "Sortir un article DLC " + dlcTxt(D.dlc));
+      minus.onclick = () => takeOne(D.items.slice().sort((x, y) => (x.at || "").localeCompare(y.at || ""))[0]);
+      wrap.append(row, el("span"), S.readOnly ? el("span") : minus); c.append(wrap);
+      if (S.stOpen === key) {
+        const box = el("div", "rt-items");
+        D.items.slice().sort((x, y) => (x.at || "").localeCompare(y.at || "")).forEach(r => {
+          const it = el("div", "rt-it"), del = el("button", null, "Retirer");
+          del.onclick = () => { if (del.dataset.armed === "1") S.db.collection("stocks").doc(r.id).delete(); else { del.dataset.armed = "1"; del.classList.add("armed"); del.textContent = "Confirmer"; setTimeout(() => { del.dataset.armed = ""; del.classList.remove("armed"); del.textContent = "Retirer"; }, 3000); } };
+          const when = new Date(r.at || 0).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" });
+          it.append(el("span", null, "Entré le " + when + (stQty(r) > 1 ? " · " + stQty(r) + " art." : "") + (r.weight ? " · " + kgFmt(r.weight) : "")), el("span", "bv", eur(stVal(r))), S.readOnly ? el("span") : del);
+          box.append(it);
+        });
+        c.append(box);
+      }
+    });
+    list.append(c);
+  });
+  $("#stTot").textContent = eur(CA); $("#stN").textContent = String(N); $("#stKg").textContent = G ? kgFmt(G) : "–";
+  $("#stManual").disabled = $("#stCam").disabled = S.readOnly || !S.db;
+}
+function stocksText() {
+  const L = ["Stock" + (S.stMag ? " · " + S.stMag : "") + " · " + dayLabel(today())]; let N = 0, G = 0, CA = 0;
+  stGroups(magStocks()).forEach(P => {
+    N += P.n; G += P.g; CA += P.ca; L.push("", P.name);
+    P.dlcs.forEach(D => L.push(" - DLC " + dlcTxt(D.dlc) + (D.dlc ? " (" + dlcWhen(D.dlc) + ")" : "") + " : " + qtyTxt(D) + " = " + eur(D.ca)));
+  });
+  L.push("", "TOTAL : " + N + " articles" + (G ? " · " + kgFmt(G) : "") + " = " + eur(CA));
+  return L.join("\n");
+}
+$("#stCopy").addEventListener("click", () => copyText(stocksText(), "Stock copié"));
+function subscribeStocks() {
+  if (!S.db) return;
+  if (S.unsubS) S.unsubS();
+  S.unsubS = S.db.collection("stocks").limit(5000).onSnapshot(snap => {
+    S.stocks = snap.docs.map(d => ({ id: d.id, ...d.data() })); renderStocks();
+  }, err => { if (err.code === "unavailable") setTimeout(subscribeStocks, 3000); });
+}
+
 /* ---------- product admin ---------- */
 function renderColors() {
   const w = $("#pColors"); w.replaceChildren();
@@ -1669,6 +1919,7 @@ function renderAll() {
   if (S.view === "bilan") renderBilan();
   if (S.view === "produits") renderProduits();
   if (S.view === "retours") renderRetours();
+  if (S.view === "stocks") renderStocks();
 }
 function subscribeTickets() {
   if (!S.db) return;
@@ -1870,7 +2121,7 @@ $("#sySave").addEventListener("click", () => {
 $("#syNow").addEventListener("click", () => { S.offline = false; scheduleSync(0); toast("Synchro lancée"); });
 
 /* ---------- backup file: everything on this phone, and import of a backup (e.g. the claude.ai history) ---------- */
-const BK_COLS = ["products", "tickets", "retours", "retoursFeuilles"];
+const BK_COLS = ["products", "tickets", "retours", "retoursFeuilles", "stocks"];
 $("#bkSave").addEventListener("click", () => {
   const out = { app: "caisse-du-stand", at: new Date().toISOString() };
   BK_COLS.forEach(c => { out[c] = {}; rowsOf(c, []).forEach(r => out[c][r.id] = r.data); });
@@ -2008,7 +2259,7 @@ async function boot() {
   if (setupFromLink()) setTimeout(() => toast("Synchro réglée sur ce téléphone, récupération des ventes et produits…", 4000), 300);
   S.db = localDb; S.downloads = localDownloads; S.uid = ST.device; S.dbState = "ok";
   $("#dlCsv").hidden = $("#rtCsv").hidden = false;
-  subscribeProducts(); subscribeTickets(); subscribeRetours();
+  subscribeProducts(); subscribeTickets(); subscribeRetours(); subscribeStocks();
   await loadPrefs(); S.vFilter = null; renderAll(); askIfNeeded(); flush();
   if (!ST.url) showBanner("Caisse prête, tout est gardé sur ce téléphone. Pour partager entre téléphones, touche « Synchro à régler » en haut.");
   scheduleSync(500);
@@ -2107,6 +2358,7 @@ $("#dlClients").addEventListener("click", async () => {
 $("#hPlace").addEventListener("change", e => { S.hPlace = e.target.value; renderHist(); });
 /* returns: the phone camera can scan labels too (the Bluetooth scanner still works as before) */
 $("#rtCam").addEventListener("click", () => camStart(code => handleScan(code)));
+$("#stCam").addEventListener("click", () => camStart(code => handleScan(code)));
 boot();
 })();
 </script>
