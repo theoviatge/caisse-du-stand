@@ -101,7 +101,7 @@ function write_(name, head, data) {
 }
 
 function rebuild_(all) {
-  const by = { products: [], tickets: [], retours: [] };
+  const by = { products: [], tickets: [], retours: [], stocks: [] };
   all.forEach(r => {
     if (r[5] === true || r[5] === "TRUE" || !by[r[2]]) return;
     try { by[r[2]].push(Object.assign({ _id: String(r[3]) }, JSON.parse(r[6]))); } catch (err) {}
@@ -124,6 +124,10 @@ function rebuild_(all) {
   const retours = by.retours.sort((a, b) => String(a.at).localeCompare(String(b.at))).map(r => [r.day || "", r.at ? new Date(r.at) : "", r.client || r.vente || "",
     r.caisse || "", r.name || "", r.lot || "", r.qty || 1, kg_(r.weight), eur_(r.price), r.code || "", r._id]);
   write_("Retours", ["Jour", "Heure", "Client / vente", "Caisse", "Produit", "Lot", "Qté", "Poids (kg)", "Prix (€)", "Code-barres", "Id"], retours);
+
+  const stocks = by.stocks.sort((a, b) => String(a.mag).localeCompare(String(b.mag), "fr") || String(a.name).localeCompare(String(b.name), "fr") || String(a.dlc).localeCompare(String(b.dlc)))
+    .map(r => [r.mag || "", r.name || "", r.dlc || "", r.qty || 1, kg_(r.weight), r.weight || !r.price ? eur_(r.price) : eur_(r.price) * (r.qty || 1), r.at ? new Date(r.at) : "", r.caisse || "", r.code || "", r._id]);
+  write_("Stocks", ["Magasin", "Produit", "DLC", "Qté", "Poids (kg)", "Valeur (€)", "Entré le", "Caisse", "Code-barres", "Id"], stocks);
 
   const produits = by.products.sort((a, b) => String(a.cat).localeCompare(String(b.cat), "fr") || String(a.name).localeCompare(String(b.name), "fr"))
     .map(p => [p.cat || "", p.name || "", eur_(p.price), p.unit === "kg" ? "€/kg" : "pièce", p.ean || "", p._id]);
