@@ -1673,6 +1673,7 @@ function dlcWhen(d) { if (!d) return ""; const n = daysTo(d); return n < 0 ? "d�
 const dlcCls = d => !d ? "" : daysTo(d) < 0 ? "past" : daysTo(d) <= 2 ? "soon" : "";
 const stQty = r => r.qty || 1;
 const stVal = r => r.weight || !r.price ? (r.price || 0) : r.price * stQty(r);
+const MAGASINS = ["Pechbonnieu", "Rabastens", "Salvagnac", "Puygouzon"];
 function magStocks() { return S.stocks.filter(r => (r.mag || "") === S.stMag); }
 function stLast() { return ls.get("caisse.stLast", {}); }
 
@@ -1683,7 +1684,7 @@ function setMag(v) {
 }
 function renderMag() {
   const i = $("#stMag"); if (document.activeElement !== i && i.value.trim() !== S.stMag) i.value = S.stMag;
-  const names = [...new Set([...S.stMags, ...S.stocks.map(r => r.mag).filter(Boolean)])];
+  const names = [...new Set([...MAGASINS, ...S.stMags, ...S.stocks.map(r => r.mag).filter(Boolean)])];
   $("#stMagList").replaceChildren(...names.map(n => { const o = el("option"); o.value = n; return o; }));
   const box = $("#stMags"); box.replaceChildren();
   names.forEach(n => { const b = el("button", null, n); b.type = "button"; b.setAttribute("aria-pressed", String(n === S.stMag)); b.onclick = () => setMag(n); box.append(b); });
@@ -1718,6 +1719,7 @@ $("#stManual").addEventListener("click", () => {
 let dlcCtx = null;
 function openDlc(p, info) {
   if (!S.db || S.readOnly) { toast("Stock non enregistré : cette caisse ne peut pas écrire.", 4000); return; }
+  if (!S.stMag) { toast("Choisis d'abord le magasin en haut de l'onglet Stocks", 4000); return; }
   dlcCtx = { p, info, qty: 1 };
   $("#dlcTitle").textContent = p.name + (info.weight ? " · " + kgFmt(info.weight) : "");
   $("#dlcInfo").textContent = (S.stMag ? "Magasin " + S.stMag + ". " : "") + "Choisis la date limite de cet article. Un même produit peut avoir plusieurs DLC : chacune est comptée à part.";
@@ -1755,6 +1757,7 @@ async function addStock(p, dlc, qty, { price, weight, code }) {
 /* take one article out: the same label if it was scanned, else the nearest DLC first */
 async function stockOut(p, code) {
   const mine = magStocks().filter(r => r.pid === p.id);
+  if (!S.stMag) { toast("Choisis d'abord le magasin en haut de l'onglet Stocks", 4000); return; }
   if (!mine.length) { toast("Pas de " + p.name + " en stock" + (S.stMag ? " à " + S.stMag : ""), 3500); return; }
   const r = (code && mine.find(x => x.code === code)) || mine.slice().sort((a, b) => (a.dlc || "9").localeCompare(b.dlc || "9") || (a.at || "").localeCompare(b.at || ""))[0];
   await takeOne(r);
@@ -1786,6 +1789,7 @@ function renderStocks() {
   renderMag();
   $("#stHelp").textContent = S.stMode === "out"
     ? "Mode sortie : chaque scan enlève un article du stock" + (S.stMag ? " de " + S.stMag : "") + " (la même étiquette si elle est en stock, sinon la DLC la plus proche)."
+    : !S.stMag ? "Touche d'abord le magasin ci-dessus, puis scanne les produits : la caisse te demande la DLC à chaque article."
     : "Scanne les produits qui arrivent" + (S.stMag ? " à " + S.stMag : "") + " : la caisse te demande la DLC à chaque article. Un produit peut avoir plusieurs DLC, elles sont comptées à part.";
   $("#stCam").textContent = S.stMode === "out" ? "Scanner une sortie avec l'appareil photo" : "Scanner avec l'appareil photo";
   $("#stManual").textContent = S.stMode === "out" ? "− Sortir un produit sans code-barres" : "+ Ajouter un produit sans code-barres";
